@@ -1,0 +1,33 @@
+package watch.toob.youtubeapi.browse.v1.models.sections;
+
+import watch.toob.youtubeapi.browse.v1.models.sections.v2.TwoColumnSection;
+import watch.toob.googlecommon.common.converters.jsonpath.JsonPath;
+
+import java.util.Collections;
+import java.util.List;
+
+public class SectionList {
+    @JsonPath("$.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents[*].shelfRenderer")
+    private List<Section> mSections;
+
+    @JsonPath("$.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.twoColumnRenderer")
+    private TwoColumnSection mTwoColumnSection;
+
+    @JsonPath("$.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.continuations[0].nextContinuationData.continuation")
+    private String mNextPageKey;
+
+    @JsonPath("$.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.continuation.reloadContinuationData.continuation")
+    private String mReloadPageKey;
+
+    public List<Section> getSections() {
+        return mSections != null ? mSections : mTwoColumnSection != null ? Collections.singletonList(mTwoColumnSection) : null;
+    }
+    
+    public String getNextPageKey() {
+        return mNextPageKey;
+    }
+
+    public String getReloadPageKey() {
+        return mReloadPageKey;
+    }
+}

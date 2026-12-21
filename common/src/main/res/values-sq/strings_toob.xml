@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Gjurmë zanore: preferencat e mësuara</string>
+    <string name="toob_audio_learned_none">Ende nuk është mësuar asgjë: çdo video nis me zërin origjinal</string>
+    <string name="toob_audio_learned_original">zëri origjinal</string>
+    <string name="toob_audio_learned_dub">Dublim %1$s</string>
+    <string name="toob_audio_learned_reset">Harro çfarë u mësua</string>
+    <string name="toob_audio_learned_reset_done">Preferencat e gjurmës zanore u rivendosën</string>
+    <string name="toob_licenses">Licenca me burim të hapur</string>
+    <string name="toob_licenses_intro">TOOB përdor softuerin me burim të hapur më poshtë, përfshirë kod nga yuliskov. Faleminderit të gjithëve që kanë kontribuar!</string>
+    <string name="toob_feedback">Dërgo koment</string>
+    <string name="toob_feedback_scan">Skano kodin me telefon</string>
+    <string name="toob_send_stats">Dërgo shifra anonime përdorimi</string>
+    <string name="toob_send_crashes">Dërgo raporte ndërprerjesh</string>
+    <string name="toob_blocked_title">Ky version nuk punon më</string>
+    <string name="toob_blocked_body">Përditëso TOOB për të vazhduar shikimin.</string>
+    <string name="toob_blocked_exit">Dil</string>
+</resources>

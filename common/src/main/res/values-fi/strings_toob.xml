@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Ääniraita: opitut valinnat</string>
+    <string name="toob_audio_learned_none">Mitään ei ole vielä opittu: jokainen video alkaa alkuperäisellä äänellä</string>
+    <string name="toob_audio_learned_original">alkuperäinen ääni</string>
+    <string name="toob_audio_learned_dub">%1$s-dubbaus</string>
+    <string name="toob_audio_learned_reset">Unohda opitut</string>
+    <string name="toob_audio_learned_reset_done">Ääniraidan valinnat nollattu</string>
+    <string name="toob_licenses">Avoimen lähdekoodin lisenssit</string>
+    <string name="toob_licenses_intro">TOOB käyttää alla olevia avoimen lähdekoodin ohjelmia, mukaan lukien yuliskovin koodia. Kiitos kaikille mukana olleille!</string>
+    <string name="toob_feedback">Lähetä palautetta</string>
+    <string name="toob_feedback_scan">Skannaa koodi puhelimellasi</string>
+    <string name="toob_send_stats">Lähetä anonyymeja käyttötietoja</string>
+    <string name="toob_send_crashes">Lähetä kaatumisraportteja</string>
+    <string name="toob_blocked_title">Tämä versio ei enää toimi</string>
+    <string name="toob_blocked_body">Päivitä TOOB jatkaaksesi katselua.</string>
+    <string name="toob_blocked_exit">Poistu</string>
+</resources>

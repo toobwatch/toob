@@ -1,0 +1,239 @@
+package watch.toob.tv.presenter;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.drawable.Drawable;
+import android.os.Build.VERSION;
+import android.util.Pair;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.leanback.widget.Presenter;
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.DataSource;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.load.engine.GlideException;
+import com.bumptech.glide.request.RequestListener;
+import com.bumptech.glide.request.target.Target;
+import watch.toob.sharedutils.helpers.Helpers;
+import watch.toob.sharedutils.mylogger.Log;
+import watch.toob.common.app.models.data.Video;
+import watch.toob.common.prefs.MainUIData;
+import watch.toob.common.utils.ClickbaitRemover;
+import watch.toob.tv.R;
+import watch.toob.tv.presenter.base.LongClickPresenter;
+import watch.toob.tv.ui.browse.video.GridFragmentHelper;
+import watch.toob.tv.ui.widgets.complexcardview.ComplexImageCardView;
+import watch.toob.tv.util.ViewUtil;
+
+public class VideoCardPresenter extends LongClickPresenter {
+    private static final String TAG = VideoCardPresenter.class.getSimpleName();
+    private int mDefaultBackgroundColor = -1;
+    private int mDefaultTextColor = -1;
+    private int mSelectedBackgroundColor = -1;
+    private int mSelectedTextColor = -1;
+    private int mCardPreviewType;
+    private int mThumbQuality;
+    private int mWidth;
+    private int mHeight;
+
+    @Override
+    public ViewHolder onCreateViewHolder(ViewGroup parent) {
+        Context context = parent.getContext();
+
+        mDefaultBackgroundColor =
+            ContextCompat.getColor(context, Helpers.getThemeAttr(context, R.attr.cardDefaultBackground));
+        mDefaultTextColor =
+                ContextCompat.getColor(context, R.color.card_default_text);
+        mSelectedBackgroundColor =
+                ContextCompat.getColor(context, Helpers.getThemeAttr(context, R.attr.cardSelectedBackground));
+        mSelectedTextColor =
+                ContextCompat.getColor(context, R.color.card_selected_text_grey);
+
+        mCardPreviewType = getCardPreviewType(context);
+        mThumbQuality = getThumbQuality(context);
+
+        boolean isCardMultilineTitleEnabled = isCardMultilineTitleEnabled(context);
+        boolean isCardMultilineSubtitleEnabled = isCardMultilineSubtitleEnabled(context);
+        boolean isCardTextAutoScrollEnabled = isCardTextAutoScrollEnabled(context);
+        float cardTextScrollSpeed = getCardTextScrollSpeed(context);
+
+        updateDimensions(context);
+
+        ComplexImageCardView cardView = new ComplexImageCardView(context) {
+            @Override
+            public void setSelected(boolean selected) {
+                updateCardBackgroundColor(this, selected);
+                super.setSelected(selected);
+            }
+        };
+
+        cardView.setTitleLinesNum(isCardMultilineTitleEnabled ? 2 : 1);
+        cardView.setContentLinesNum(isCardMultilineSubtitleEnabled ? 2 : 1);
+        cardView.enableTextAutoScroll(isCardTextAutoScrollEnabled);
+        cardView.setTextScrollSpeed(cardTextScrollSpeed);
+        cardView.setFocusable(true);
+        cardView.setFocusableInTouchMode(true);
+        cardView.enableBadge(isBadgeEnabled());
+        cardView.enableTitle(isTitleEnabled());
+        cardView.enableContent(isContentEnabled());
+        cardView.setBackgroundColor(mDefaultBackgroundColor);
+        updateCardBackgroundColor(cardView, false);
+        return new ViewHolder(cardView);
+    }
+
+    private void updateCardBackgroundColor(ComplexImageCardView view, boolean selected) {
+        int backgroundColor = selected ? mSelectedBackgroundColor : mDefaultBackgroundColor;
+        int textColor = selected ? mSelectedTextColor : mDefaultTextColor;
+
+        View infoField = view.findViewById(R.id.info_field);
+        if (infoField != null) {
+            infoField.setBackgroundColor(backgroundColor);
+        }
+
+        TextView titleText = view.findViewById(R.id.title_text);
+        if (titleText != null) {
+            titleText.setTextColor(textColor);
+        }
+        TextView contentText = view.findViewById(R.id.content_text);
+        if (contentText != null) {
+            contentText.setTextColor(textColor);
+        }
+    }
+
+    @Override
+    public void onBindViewHolder(Presenter.ViewHolder viewHolder, Object item) {
+        super.onBindViewHolder(viewHolder, item);
+
+        Video video = (Video) item;
+
+        ComplexImageCardView cardView = (ComplexImageCardView) viewHolder.view;
+        Context context = cardView.getContext();
+
+        cardView.setTitleText(video.getTitle());
+        cardView.setContentText(video.getSecondTitle());
+        cardView.setProgress(video.percentWatched > 0 && video.percentWatched < 1 ? 1 : Math.round(video.percentWatched));
+        cardView.setBadgeText(
+                video.hasNewContent ? context.getString(R.string.badge_new_content) :
+                video.isLive ? context.getString(R.string.badge_live) :
+                video.isShorts ? context.getString(R.string.header_shorts).toUpperCase() :
+                video.badge
+        );
+        cardView.setBadgeColor(video.hasNewContent || video.isLive || video.isUpcoming ?
+                ContextCompat.getColor(context, R.color.dark_red) : ContextCompat.getColor(context, R.color.black));
+
+        if (mCardPreviewType != MainUIData.CARD_PREVIEW_DISABLED) {
+            cardView.setPreview(video);
+            cardView.setMute(mCardPreviewType == MainUIData.CARD_PREVIEW_MUTED);
+        }
+
+        cardView.setMainImageDimensions(mWidth, mHeight);
+
+        if (context instanceof Activity && ((Activity) context).isDestroyed()) {
+            return;
+        }
+
+        Glide.with(context)
+                .load(ClickbaitRemover.updateThumbnail(video, mThumbQuality))
+                .apply(ViewUtil.glideOptions())
+                .override(mWidth, mHeight)
+                .diskCacheStrategy(VERSION.SDK_INT > 21 ? DiskCacheStrategy.ALL : DiskCacheStrategy.NONE)
+                .listener(mErrorListener)
+                .error(
+                    Glide.with(context)
+                        .load(video.cardImageUrl)
+                        .apply(ViewUtil.glideOptions())
+                        .listener(mErrorListener)
+                        .error(R.drawable.card_placeholder)
+                )
+                .into(cardView.getMainImageView());
+    }
+
+    @Override
+    public void onUnbindViewHolder(Presenter.ViewHolder viewHolder) {
+        super.onUnbindViewHolder(viewHolder);
+
+        ComplexImageCardView cardView = (ComplexImageCardView) viewHolder.view;
+
+        cardView.setBadgeImage(null);
+        cardView.setMainImage(null);
+
+        Glide.with(cardView.getContext().getApplicationContext()).clear(cardView.getMainImageView());
+    }
+
+    private void updateDimensions(Context context) {
+        Pair<Integer, Integer> dimens = getCardDimensPx(context);
+
+        mWidth = dimens.first;
+        mHeight = dimens.second;
+    }
+    
+    protected Pair<Integer, Integer> getCardDimensPx(Context context) {
+        return GridFragmentHelper.getCardDimensPx(context, R.dimen.card_width, R.dimen.card_height, MainUIData.instance(context).getVideoGridScale());
+    }
+
+    protected boolean isCardTextAutoScrollEnabled(Context context) {
+        return MainUIData.instance(context).isCardTextAutoScrollEnabled();
+    }
+
+    protected int getCardPreviewType(Context context) {
+        return MainUIData.instance(context).getCardPreviewType();
+    }
+
+    protected boolean isCardMultilineTitleEnabled(Context context) {
+        return MainUIData.instance(context).isCardMultilineTitleEnabled();
+    }
+
+    protected boolean isCardMultilineSubtitleEnabled(Context context) {
+        return MainUIData.instance(context).isCardMultilineSubtitleEnabled();
+    }
+
+    protected float getCardTextScrollSpeed(Context context) {
+        return MainUIData.instance(context).getCardTextScrollSpeed();
+    }
+
+    protected int getThumbQuality(Context context) {
+        return MainUIData.instance(context).getThumbQuality();
+    }
+
+    protected boolean isContentEnabled() {
+        return true;
+    }
+
+    protected boolean isTitleEnabled() {
+        return true;
+    }
+
+    protected boolean isBadgeEnabled() {
+        return true;
+    }
+
+    private final RequestListener<Drawable> mErrorListener = new RequestListener<Drawable>() {
+        @Override
+        public boolean onLoadFailed(@Nullable GlideException e, Object model, Target<Drawable> target, boolean isFirstResource) {
+            Log.e(TAG, "Glide load failed: " + e);
+            return false;
+        }
+
+        @Override
+        public boolean onResourceReady(Drawable resource, Object model, Target<Drawable> target, DataSource dataSource, boolean isFirstResource) {
+            return false;
+        }
+    };
+
+    private final RequestListener<Bitmap> mErrorListener2 = new RequestListener<Bitmap>() {
+        @Override
+        public boolean onLoadFailed(@Nullable GlideException e, Object model, Target<Bitmap> target, boolean isFirstResource) {
+            Log.e(TAG, "Glide load failed: " + e);
+            return false;
+        }
+
+        @Override
+        public boolean onResourceReady(Bitmap resource, Object model, Target<Bitmap> target, DataSource dataSource, boolean isFirstResource) {
+            return false;
+        }
+    };
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Garso takelis: išmoktos nuostatos</string>
+    <string name="toob_audio_learned_none">Dar nieko neišmokta: kiekvienas vaizdo įrašas prasideda originaliu garsu</string>
+    <string name="toob_audio_learned_original">originalus garsas</string>
+    <string name="toob_audio_learned_dub">Dubliavimas: %1$s</string>
+    <string name="toob_audio_learned_reset">Pamiršti išmoktus dalykus</string>
+    <string name="toob_audio_learned_reset_done">Garso takelio nuostatos atkurtos</string>
+    <string name="toob_licenses">Atvirojo kodo licencijos</string>
+    <string name="toob_licenses_intro">TOOB naudoja toliau pateiktą atvirojo kodo programinę įrangą, įskaitant yuliskov kodą. Ačiū visiems prisidėjusiems!</string>
+    <string name="toob_feedback">Siųsti atsiliepimą</string>
+    <string name="toob_feedback_scan">Nuskaityk kodą telefonu</string>
+    <string name="toob_send_stats">Siųsti anoniminius naudojimo duomenis</string>
+    <string name="toob_send_crashes">Siųsti strigčių ataskaitas</string>
+    <string name="toob_blocked_title">Ši versija nebeveikia</string>
+    <string name="toob_blocked_body">Atnaujink TOOB, kad galėtum žiūrėti toliau.</string>
+    <string name="toob_blocked_exit">Išeiti</string>
+</resources>

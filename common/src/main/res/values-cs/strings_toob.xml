@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Zvuková stopa: naučené preference</string>
+    <string name="toob_audio_learned_none">Zatím se nic nenaučilo: každé video začne s původním zvukem</string>
+    <string name="toob_audio_learned_original">původní zvuk</string>
+    <string name="toob_audio_learned_dub">Dabing: %1$s</string>
+    <string name="toob_audio_learned_reset">Zapomenout naučené</string>
+    <string name="toob_audio_learned_reset_done">Preference zvukové stopy byly obnoveny</string>
+    <string name="toob_licenses">Licence open source</string>
+    <string name="toob_licenses_intro">TOOB používá níže uvedený software s otevřeným zdrojovým kódem, včetně kódu od yuliskov. Děkujeme všem, kdo se podíleli!</string>
+    <string name="toob_feedback">Odeslat zpětnou vazbu</string>
+    <string name="toob_feedback_scan">Naskenuj kód telefonem</string>
+    <string name="toob_send_stats">Odesílat anonymní údaje o používání</string>
+    <string name="toob_send_crashes">Odesílat zprávy o pádech</string>
+    <string name="toob_blocked_title">Tato verze už nefunguje</string>
+    <string name="toob_blocked_body">Aktualizuj prosím TOOB, ať můžeš dál sledovat.</string>
+    <string name="toob_blocked_exit">Ukončit</string>
+</resources>

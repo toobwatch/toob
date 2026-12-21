@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Звуковая дорожка: выученные предпочтения</string>
+    <string name="toob_audio_learned_none">Пока ничего не выучено: каждое видео начинается с оригинального звука</string>
+    <string name="toob_audio_learned_original">оригинальный звук</string>
+    <string name="toob_audio_learned_dub">Дубляж: %1$s</string>
+    <string name="toob_audio_learned_reset">Забыть выученное</string>
+    <string name="toob_audio_learned_reset_done">Предпочтения звуковой дорожки сброшены</string>
+    <string name="toob_licenses">Лицензии открытого ПО</string>
+    <string name="toob_licenses_intro">TOOB использует открытое ПО из списка ниже, в том числе код от yuliskov. Спасибо всем, кто участвовал!</string>
+    <string name="toob_feedback">Отправить отзыв</string>
+    <string name="toob_feedback_scan">Отсканируй код телефоном</string>
+    <string name="toob_send_stats">Отправлять анонимную статистику</string>
+    <string name="toob_send_crashes">Отправлять отчёты о сбоях</string>
+    <string name="toob_blocked_title">Эта версия больше не работает</string>
+    <string name="toob_blocked_body">Обнови TOOB, чтобы смотреть дальше.</string>
+    <string name="toob_blocked_exit">Выйти</string>
+</resources>

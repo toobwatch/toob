@@ -1,0 +1,42 @@
+App foundation, MediaServiceCore, SharedModules (incl. AppUpdateChecker)
+  MIT License, Copyright (c) 2020-present yuliskov
+DoubleTapPlayerView
+  MIT License, Copyright (c) 2019 Viktor Krez
+ExoPlayer (Amazon port), AndroidX (Leanback, Fragment, Compose, Compose for TV, Media, Work, Preference, WebKit, TV Provider), Material Components
+  Apache License 2.0, Copyright The Android Open Source Project
+Kotlin, kotlinx.coroutines
+  Apache License 2.0, Copyright JetBrains s.r.o. and contributors
+OkHttp, Okio, Retrofit
+  Apache License 2.0, Copyright Square, Inc.
+Gson, Guava, Cronet OkHttp bridge
+  Apache License 2.0, Copyright Google LLC
+Cronet (Chromium network stack)
+  BSD 3-Clause License, Copyright The Chromium Authors
+Glide, GlideWebpDecoder
+  BSD 2-Clause License and Apache License 2.0, Copyright Google, Inc. and the respective authors
+RxJava, RxAndroid
+  Apache License 2.0, Copyright RxJava Contributors
+Conscrypt
+  Apache License 2.0, Copyright The Android Open Source Project
+JsonPath
+  Apache License 2.0, Copyright Kalle Stenflo and contributors
+NetCipher
+  Apache License 2.0, Copyright The Guardian Project
+DiskLruCache, ProcessPhoenix
+  Apache License 2.0, Copyright Jake Wharton
+Android Speech (net.gotev)
+  Apache License 2.0, Copyright Aleksandar Gotev
+OkHttp Profiler
+  Apache License 2.0, Copyright the respective authors
+ChatKit, Slidr
+  Apache License 2.0, Copyright the respective authors
+Apache Commons IO
+  Apache License 2.0, Copyright The Apache Software Foundation
+dnsjava
+  BSD 2-Clause License, Copyright the dnsjava authors
+J2V8
+  Eclipse Public License 1.0, Copyright EclipseSource and others
+nanojson
+  MIT License or Apache License 2.0 (dual licensed), Copyright the nanojson authors
+Inter typeface
+  SIL Open Font License 1.1, Copyright 2020 The Inter Project Authors

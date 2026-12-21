@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">ఆడియో ట్రాక్: నేర్చుకున్న ప్రాధాన్యాలు</string>
+    <string name="toob_audio_learned_none">ఇంకా ఏమీ నేర్చుకోలేదు: ప్రతి వీడియో అసలు శబ్దంతో మొదలవుతుంది</string>
+    <string name="toob_audio_learned_original">అసలు శబ్దం</string>
+    <string name="toob_audio_learned_dub">%1$s డబ్బింగ్</string>
+    <string name="toob_audio_learned_reset">నేర్చుకున్నది మర్చిపోండి</string>
+    <string name="toob_audio_learned_reset_done">ఆడియో ట్రాక్ ప్రాధాన్యాలు రీసెట్ అయ్యాయి</string>
+    <string name="toob_licenses">ఓపెన్ సోర్స్ లైసెన్స్‌లు</string>
+    <string name="toob_licenses_intro">TOOB కింది ఓపెన్ సోర్స్ సాఫ్ట్‌వేర్‌ను వాడుతుంది, అందులో yuliskov కోడ్ కూడా ఉంది. పాల్గొన్న అందరికీ ధన్యవాదాలు!</string>
+    <string name="toob_feedback">అభిప్రాయం పంపండి</string>
+    <string name="toob_feedback_scan">మీ ఫోన్‌తో కోడ్‌ను స్కాన్ చేయండి</string>
+    <string name="toob_send_stats">పేరు లేని వినియోగ గణాంకాలు పంపండి</string>
+    <string name="toob_send_crashes">క్రాష్ రిపోర్ట్‌లు పంపండి</string>
+    <string name="toob_blocked_title">ఈ వెర్షన్ ఇక పని చేయదు</string>
+    <string name="toob_blocked_body">చూడటం కొనసాగించడానికి TOOBని అప్‌డేట్ చేయండి.</string>
+    <string name="toob_blocked_exit">నిష్క్రమించు</string>
+</resources>

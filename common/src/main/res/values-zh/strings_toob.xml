@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">音轨：已学习的偏好</string>
+    <string name="toob_audio_learned_none">尚未学习任何内容：每个视频都会以原声开始</string>
+    <string name="toob_audio_learned_original">原声</string>
+    <string name="toob_audio_learned_dub">%1$s 配音</string>
+    <string name="toob_audio_learned_reset">清除已学习内容</string>
+    <string name="toob_audio_learned_reset_done">音轨偏好已重置</string>
+    <string name="toob_licenses">开源许可</string>
+    <string name="toob_licenses_intro">TOOB 使用以下开源软件，包括 yuliskov 的代码。感谢所有参与者！</string>
+    <string name="toob_feedback">发送反馈</string>
+    <string name="toob_feedback_scan">用手机扫描代码</string>
+    <string name="toob_send_stats">发送匿名使用数据</string>
+    <string name="toob_send_crashes">发送崩溃报告</string>
+    <string name="toob_blocked_title">此版本已无法使用</string>
+    <string name="toob_blocked_body">请更新 TOOB 以继续观看。</string>
+    <string name="toob_blocked_exit">退出</string>
+</resources>

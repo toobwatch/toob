@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Tonspur: gelernte Vorlieben</string>
+    <string name="toob_audio_learned_none">Noch nichts gelernt: Jedes Video startet mit dem Originalton</string>
+    <string name="toob_audio_learned_original">Originalton</string>
+    <string name="toob_audio_learned_dub">Synchronisation %1$s</string>
+    <string name="toob_audio_learned_reset">Gelerntes zurücksetzen</string>
+    <string name="toob_audio_learned_reset_done">Tonspur-Vorlieben zurückgesetzt</string>
+    <string name="toob_licenses">Open-Source-Lizenzen</string>
+    <string name="toob_licenses_intro">TOOB nutzt die folgende Open-Source-Software, darunter Code von yuliskov. Danke an alle Beteiligten!</string>
+    <string name="toob_feedback">Feedback senden</string>
+    <string name="toob_feedback_scan">Scanne den Code mit deinem Handy</string>
+    <string name="toob_send_stats">Anonyme Nutzungszahlen senden</string>
+    <string name="toob_send_crashes">Absturzberichte senden</string>
+    <string name="toob_blocked_title">Diese Version läuft nicht mehr</string>
+    <string name="toob_blocked_body">Bitte aktualisiere TOOB, um weiterzuschauen.</string>
+    <string name="toob_blocked_exit">Beenden</string>
+</resources>

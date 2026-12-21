@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Ścieżka dźwiękowa: zapamiętane preferencje</string>
+    <string name="toob_audio_learned_none">Nic jeszcze nie zapamiętano: każdy film zaczyna się oryginalnym dźwiękiem</string>
+    <string name="toob_audio_learned_original">oryginalny dźwięk</string>
+    <string name="toob_audio_learned_dub">Dubbing: %1$s</string>
+    <string name="toob_audio_learned_reset">Zapomnij zapamiętane</string>
+    <string name="toob_audio_learned_reset_done">Preferencje ścieżki dźwiękowej zresetowane</string>
+    <string name="toob_licenses">Licencje open source</string>
+    <string name="toob_licenses_intro">TOOB korzysta z poniższego oprogramowania open source, w tym z kodu autora yuliskov. Dziękujemy wszystkim zaangażowanym!</string>
+    <string name="toob_feedback">Wyślij opinię</string>
+    <string name="toob_feedback_scan">Zeskanuj kod telefonem</string>
+    <string name="toob_send_stats">Wysyłaj anonimowe dane o użyciu</string>
+    <string name="toob_send_crashes">Wysyłaj raporty o awariach</string>
+    <string name="toob_blocked_title">Ta wersja już nie działa</string>
+    <string name="toob_blocked_body">Zaktualizuj TOOB, aby oglądać dalej.</string>
+    <string name="toob_blocked_exit">Zamknij</string>
+</resources>

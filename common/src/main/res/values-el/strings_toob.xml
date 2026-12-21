@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Κομμάτι ήχου: προτιμήσεις που έμαθε</string>
+    <string name="toob_audio_learned_none">Δεν έχει μάθει τίποτα ακόμη: κάθε βίντεο ξεκινά με τον αρχικό ήχο</string>
+    <string name="toob_audio_learned_original">αρχικός ήχος</string>
+    <string name="toob_audio_learned_dub">Μεταγλώττιση %1$s</string>
+    <string name="toob_audio_learned_reset">Διαγραφή όσων έμαθε</string>
+    <string name="toob_audio_learned_reset_done">Οι προτιμήσεις κομματιού ήχου επαναφέρθηκαν</string>
+    <string name="toob_licenses">Άδειες ανοικτού κώδικα</string>
+    <string name="toob_licenses_intro">Το TOOB χρησιμοποιεί το παρακάτω λογισμικό ανοικτού κώδικα, μεταξύ άλλων κώδικα του yuliskov. Ευχαριστούμε όλους όσοι συμμετείχαν!</string>
+    <string name="toob_feedback">Αποστολή σχολίων</string>
+    <string name="toob_feedback_scan">Σάρωσε τον κωδικό με το κινητό σου</string>
+    <string name="toob_send_stats">Αποστολή ανώνυμων στοιχείων χρήσης</string>
+    <string name="toob_send_crashes">Αποστολή αναφορών σφαλμάτων</string>
+    <string name="toob_blocked_title">Αυτή η έκδοση δεν λειτουργεί πια</string>
+    <string name="toob_blocked_body">Ενημέρωσε το TOOB για να συνεχίσεις να βλέπεις.</string>
+    <string name="toob_blocked_exit">Έξοδος</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Ses parçası: öğrenilen tercihler</string>
+    <string name="toob_audio_learned_none">Henüz bir şey öğrenilmedi: her video orijinal sesle başlar</string>
+    <string name="toob_audio_learned_original">orijinal ses</string>
+    <string name="toob_audio_learned_dub">%1$s dublajı</string>
+    <string name="toob_audio_learned_reset">Öğrenilenleri unut</string>
+    <string name="toob_audio_learned_reset_done">Ses parçası tercihleri sıfırlandı</string>
+    <string name="toob_licenses">Açık kaynak lisansları</string>
+    <string name="toob_licenses_intro">TOOB, yuliskov\'un kodu dahil aşağıdaki açık kaynak yazılımları kullanır. Emeği geçen herkese teşekkürler!</string>
+    <string name="toob_feedback">Geri bildirim gönder</string>
+    <string name="toob_feedback_scan">Kodu telefonunla tara</string>
+    <string name="toob_send_stats">Anonim kullanım verilerini gönder</string>
+    <string name="toob_send_crashes">Çökme raporlarını gönder</string>
+    <string name="toob_blocked_title">Bu sürüm artık çalışmıyor</string>
+    <string name="toob_blocked_body">İzlemeye devam etmek için TOOB\'u güncelle.</string>
+    <string name="toob_blocked_exit">Çık</string>
+</resources>

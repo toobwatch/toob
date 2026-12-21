@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">音声トラック：学習した設定</string>
+    <string name="toob_audio_learned_none">まだ学習した内容はありません。どの動画も元の音声で始まります</string>
+    <string name="toob_audio_learned_original">元の音声</string>
+    <string name="toob_audio_learned_dub">%1$s 吹き替え</string>
+    <string name="toob_audio_learned_reset">学習内容をリセット</string>
+    <string name="toob_audio_learned_reset_done">音声トラックの設定をリセットしました</string>
+    <string name="toob_licenses">オープンソースライセンス</string>
+    <string name="toob_licenses_intro">TOOB は以下のオープンソースソフトウェア（yuliskov のコードを含む）を利用しています。関わってくださったすべての方に感謝します！</string>
+    <string name="toob_feedback">フィードバックを送る</string>
+    <string name="toob_feedback_scan">スマートフォンでコードを読み取ってください</string>
+    <string name="toob_send_stats">匿名の利用データを送信</string>
+    <string name="toob_send_crashes">クラッシュレポートを送信</string>
+    <string name="toob_blocked_title">このバージョンは使えなくなりました</string>
+    <string name="toob_blocked_body">視聴を続けるには TOOB をアップデートしてください。</string>
+    <string name="toob_blocked_exit">終了</string>
+</resources>

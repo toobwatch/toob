@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">აუდიოტრეკი: ნასწავლი პარამეტრები</string>
+    <string name="toob_audio_learned_none">ჯერ არაფერია ნასწავლი: ყველა ვიდეო თავდაპირველი ხმით იწყება</string>
+    <string name="toob_audio_learned_original">თავდაპირველი ხმა</string>
+    <string name="toob_audio_learned_dub">%1$s გახმოვანება</string>
+    <string name="toob_audio_learned_reset">ნასწავლის დავიწყება</string>
+    <string name="toob_audio_learned_reset_done">აუდიოტრეკის პარამეტრები განულდა</string>
+    <string name="toob_licenses">ღია კოდის ლიცენზიები</string>
+    <string name="toob_licenses_intro">TOOB იყენებს ქვემოთ მოცემულ ღია კოდის პროგრამებს, მათ შორის yuliskov-ის კოდს. გმადლობთ ყველას, ვინც მონაწილეობა მიიღო!</string>
+    <string name="toob_feedback">გამოხმაურების გაგზავნა</string>
+    <string name="toob_feedback_scan">დაასკანირე კოდი ტელეფონით</string>
+    <string name="toob_send_stats">ანონიმური გამოყენების მონაცემების გაგზავნა</string>
+    <string name="toob_send_crashes">ავარიის ანგარიშების გაგზავნა</string>
+    <string name="toob_blocked_title">ეს ვერსია აღარ მუშაობს</string>
+    <string name="toob_blocked_body">განაახლე TOOB ყურების გასაგრძელებლად.</string>
+    <string name="toob_blocked_exit">გასვლა</string>
+</resources>

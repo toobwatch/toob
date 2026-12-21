@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Hangsáv: megtanult beállítások</string>
+    <string name="toob_audio_learned_none">Még nincs semmi megtanulva: minden videó az eredeti hanggal indul</string>
+    <string name="toob_audio_learned_original">eredeti hang</string>
+    <string name="toob_audio_learned_dub">%1$s szinkron</string>
+    <string name="toob_audio_learned_reset">Megtanultak törlése</string>
+    <string name="toob_audio_learned_reset_done">A hangsáv-beállítások visszaállítva</string>
+    <string name="toob_licenses">Nyílt forráskódú licencek</string>
+    <string name="toob_licenses_intro">A TOOB az alábbi nyílt forráskódú szoftvereket használja, köztük yuliskov kódját is. Köszönet mindenkinek, aki részt vett benne!</string>
+    <string name="toob_feedback">Visszajelzés küldése</string>
+    <string name="toob_feedback_scan">Olvasd be a kódot a telefonoddal</string>
+    <string name="toob_send_stats">Névtelen használati adatok küldése</string>
+    <string name="toob_send_crashes">Összeomlási jelentések küldése</string>
+    <string name="toob_blocked_title">Ez a verzió már nem működik</string>
+    <string name="toob_blocked_body">Frissítsd a TOOB-ot, hogy tovább nézhess.</string>
+    <string name="toob_blocked_exit">Kilépés</string>
+</resources>

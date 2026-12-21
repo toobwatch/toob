@@ -1,0 +1,1743 @@
+package watch.toob.tv.ui.playback;
+
+import android.media.session.PlaybackState;
+import android.os.Build.VERSION;
+import android.os.Bundle;
+import android.support.v4.media.MediaMetadataCompat;
+import android.support.v4.media.session.MediaSessionCompat;
+import android.support.v4.media.session.PlaybackStateCompat;
+import android.text.TextUtils;
+import android.view.KeyEvent;
+import android.view.LayoutInflater;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewStub;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.leanback.app.RowsSupportFragment;
+import androidx.leanback.media.PlayerAdapter;
+import androidx.leanback.widget.ArrayObjectAdapter;
+import androidx.leanback.widget.ClassPresenterSelector;
+import androidx.leanback.widget.HeaderItem;
+import androidx.leanback.widget.ListRow;
+import androidx.leanback.widget.ListRowPresenter;
+import androidx.leanback.widget.ObjectAdapter;
+import androidx.leanback.widget.OnItemViewSelectedListener;
+import androidx.leanback.widget.PlaybackSeekDataProvider;
+import androidx.leanback.widget.Presenter;
+import androidx.leanback.widget.Row;
+import androidx.leanback.widget.RowPresenter;
+import androidx.leanback.widget.RowPresenter.ViewHolder;
+
+import com.github.vkay94.dtpv.DoubleTapPlayerAdapter;
+import com.github.vkay94.dtpv.DoubleTapPlayerView;
+import com.github.vkay94.dtpv.youtube.YouTubeOverlay;
+import com.github.vkay94.dtpv.youtube.YouTubeOverlay.PerformListener;
+import com.google.android.exoplayer2.ControlDispatcher;
+import com.google.android.exoplayer2.DefaultControlDispatcher;
+import com.google.android.exoplayer2.DefaultRenderersFactory;
+import com.google.android.exoplayer2.Player;
+import com.google.android.exoplayer2.SimpleExoPlayer;
+import com.google.android.exoplayer2.ext.leanback.LeanbackPlayerAdapter;
+import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector;
+import com.google.android.exoplayer2.trackselection.AdaptiveTrackSelection;
+import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
+import com.google.android.exoplayer2.util.Util;
+import watch.toob.mediaserviceinterfaces.data.MediaItemFormatInfo;
+import watch.toob.sharedutils.helpers.Helpers;
+import watch.toob.sharedutils.mylogger.Log;
+import watch.toob.common.app.models.data.Video;
+import watch.toob.common.app.models.data.VideoGroup;
+import watch.toob.common.app.models.playback.manager.PlayerUI;
+import watch.toob.common.app.models.playback.ui.ChatReceiver;
+import watch.toob.common.app.models.playback.ui.SeekBarSegment;
+import watch.toob.common.app.presenters.PlaybackPresenter;
+import watch.toob.common.misc.DeviceKind;
+import watch.toob.common.app.views.PlaybackView;
+import watch.toob.common.exoplayer.controller.ExoPlayerController;
+import watch.toob.common.exoplayer.other.DebugInfoManager;
+import watch.toob.common.exoplayer.other.ExoPlayerInitializer;
+import watch.toob.common.exoplayer.other.SubtitleManager;
+import watch.toob.common.exoplayer.selector.FormatItem;
+import watch.toob.common.exoplayer.versions.renderer.CustomOverridesRenderersFactory;
+import watch.toob.common.exoplayer.versions.selector.RestoreTrackSelector;
+import watch.toob.common.prefs.MainUIData;
+import watch.toob.common.prefs.PlayerData;
+import watch.toob.common.prefs.PlayerTweaksData;
+import watch.toob.common.utils.Utils;
+import watch.toob.tv.R;
+import watch.toob.tv.adapter.VideoGroupObjectAdapter;
+import watch.toob.tv.presenter.CustomListRowPresenter;
+import watch.toob.tv.presenter.ShortsCardPresenter;
+import watch.toob.tv.presenter.VideoCardPresenter;
+import watch.toob.tv.presenter.base.OnItemLongPressedListener;
+import watch.toob.tv.ui.browse.video.GridFragmentHelper;
+import watch.toob.tv.ui.common.LeanbackActivity;
+import watch.toob.tv.ui.common.UriBackgroundManager;
+import watch.toob.tv.ui.mod.leanback.misc.ProgressBarManager;
+import watch.toob.tv.ui.mod.leanback.playerglue.tweaks.PlaybackTransportRowPresenter;
+import watch.toob.tv.redesign.player.ToobPlayerUi;
+import watch.toob.tv.ui.playback.mod.SeekModePlaybackFragment;
+import watch.toob.tv.ui.playback.mod.surface.SurfacePlaybackFragmentGlueHost;
+import watch.toob.tv.ui.playback.other.BackboneQueueNavigator;
+import watch.toob.tv.ui.playback.other.VideoPlayerGlue;
+import watch.toob.tv.ui.playback.other.VideoPlayerGlue.OnActionClickedListener;
+import watch.toob.tv.ui.playback.previewtimebar.StoryboardSeekDataProvider;
+import watch.toob.tv.ui.widgets.chat.LiveChatView;
+import watch.toob.tv.ui.widgets.time.DateTimeView;
+import watch.toob.tv.ui.widgets.time.EndingTimeView;
+import watch.toob.googlecommon.common.helpers.YouTubeHelper;
+
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class PlaybackFragment extends SeekModePlaybackFragment implements PlaybackView {
+    private static final String TAG = PlaybackFragment.class.getSimpleName();
+    private static final String SELECTED_VIDEO_ID = "SelectedVideoId";
+    private static final int UPDATE_DELAY_MS = 100;
+    private static final int SUGGESTIONS_START_INDEX = 1;
+    private VideoPlayerGlue mPlayerGlue;
+    private SimpleExoPlayer mPlayer;
+    private PlaybackPresenter mPlaybackPresenter;
+    private ArrayObjectAdapter mRowsAdapter;
+    private ListRowPresenter mRowPresenter;
+    private VideoCardPresenter mCardPresenter;
+    private ShortsCardPresenter mShortsPresenter;
+    private Map<Integer, VideoGroupObjectAdapter> mVideoGroupAdapters;
+    private ExoPlayerController mExoPlayerController;
+    private ExoPlayerInitializer mPlayerInitializer;
+    private SubtitleManager mSubtitleManager;
+    private DebugInfoManager mDebugInfoManager;
+    private UriBackgroundManager mBackgroundManager;
+    private RowsSupportFragment mRowsSupportFragment;
+    private boolean mIsUIAnimationsEnabled = false;
+    private boolean mIsEngineBlocked;
+    private MediaSessionCompat mMediaSession;
+    private MediaSessionConnector mMediaSessionConnector;
+    private DoubleTapPlayerAdapter mDoubleTapPlayerAdapter;
+    private YouTubeOverlay mYouTubeOverlay;
+    private Boolean mIsControlsShownPreviously;
+    private Video mPendingFocus;
+    private String mSelectedVideoId;
+    private ToobPlayerUi mToobUi;
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(null);
+
+        if (getContext() == null) {
+            throw new IllegalStateException("Can't create PlaybackFragment: the context is null");
+        }
+
+        mSelectedVideoId = savedInstanceState != null ? savedInstanceState.getString(SELECTED_VIDEO_ID, null) : null;
+        mVideoGroupAdapters = new HashMap<>();
+        mBackgroundManager = getLeanbackActivity().getBackgroundManager();
+        mBackgroundManager.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.player_background));
+        mPlayerInitializer = new ExoPlayerInitializer(getContext());
+
+        mPlaybackPresenter = PlaybackPresenter.instance(getContext());
+        mPlaybackPresenter.setView(this);
+        mExoPlayerController = new ExoPlayerController(getContext(), mPlaybackPresenter);
+
+        if (mPlaybackPresenter.getVideo() != null) {
+            mSelectedVideoId = null;
+        }
+
+        initPresenters();
+        setupEventListeners();
+    }
+
+    @Override
+    public void onActivityCreated(@Nullable Bundle savedInstanceState) {
+        super.onActivityCreated(savedInstanceState);
+
+        mPlaybackPresenter.onViewInitialized();
+
+        if (mSelectedVideoId != null) {
+            mPlaybackPresenter.openVideo(mSelectedVideoId);
+        }
+    }
+
+    @Override
+    public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+        View root = super.onCreateView(inflater, container, savedInstanceState);
+
+        ProgressBarManager.setup(getProgressBarManager(), (ViewGroup) root);
+
+        if (ToobPlayerUi.ENABLED && root instanceof ViewGroup) {
+            mToobUi = ToobPlayerUi.attach(this, (ViewGroup) root);
+            mToobUi.listenToSponsorBlock();
+            watch.toob.common.app.models.playback.BasePlayerController.sVideoFitHandledByUi = canTransformVideo();
+            if (getProgressBarManager() != null) {
+                getProgressBarManager().disableProgressBar();
+            }
+        }
+
+        return root;
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (mToobUi != null) {
+            mToobUi.release();
+            mToobUi = null;
+        }
+
+        super.onDestroyView();
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+
+        outState.putString(SELECTED_VIDEO_ID, getVideo() != null ? getVideo().videoId : null);
+    }
+
+    private void updatePlayerBackground() {
+        if (isOverlayShown()) {
+            setBackgroundResource(isSuggestionsShown() ? R.drawable.player_background_suggestions : R.drawable.player_background_controls);
+        }
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+
+        hideControlsOverlay(true);
+
+        if (Util.SDK_INT > 23) {
+            initializePlayer();
+        }
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+
+        if (Util.SDK_INT > 23) {
+            maybeReleasePlayer();
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+
+        if ((Util.SDK_INT <= 23 || mPlayer == null)) {
+            initializePlayer();
+        }
+
+        mPlaybackPresenter.onViewResumed();
+
+        showHideWidgets(true);
+        blockEngine(false);
+
+        if (mToobUi != null) {
+            mToobUi.onResume();
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+
+        mPlaybackPresenter.onViewPaused();
+
+        if (Util.SDK_INT <= 23) {
+            maybeReleasePlayer();
+        }
+
+        showHideWidgets(false);
+
+        if (mToobUi != null) {
+            mToobUi.onPause();
+        }
+    }
+
+    public void onDispatchKeyEvent(KeyEvent event) {
+    }
+
+    @Override
+    protected void onVideoAspect(float ratio) {
+        if (mToobUi != null) {
+            mToobUi.getState().setAspect(ratio);
+        }
+    }
+
+    public ToobPlayerUi getToobUi() {
+        return mToobUi;
+    }
+
+    public void onDispatchTouchEvent(MotionEvent event) {
+        if (mDoubleTapPlayerAdapter != null && !isOverlayShown()) {
+            boolean handled = mDoubleTapPlayerAdapter.onTouchEvent(event);
+
+            if (handled)
+                return;
+        }
+
+        applyTickle(event);
+    }
+
+    public void onDispatchGenericMotionEvent(MotionEvent event) {
+        applyTickle(event);
+    }
+
+    private void applyTickle(MotionEvent event) {
+        if (getView() != null && !isOverlayShown()) {
+            getView().requestFocus();
+        }
+
+        if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            tickle();
+        }
+
+        mPlaybackPresenter.onKeyDown(-1);
+    }
+
+    public void onFinish() {
+        if (Util.SDK_INT > 23) {
+            maybeReleasePlayer();
+        }
+
+        mPlaybackPresenter.onFinish();
+    }
+
+    public void onPIPChanged(boolean isInPIP) {
+        if (!isInPIP) {
+            notifyPlaybackRowChanged();
+        }
+    }
+
+    @Override
+    protected void onSeekPositionChanged(long positionMs) {
+        mPlaybackPresenter.onSeekPositionChanged(positionMs);
+    }
+
+    public void skipToNext() {
+        if (mPlayerGlue != null) {
+            mPlayerGlue.next();
+        }
+    }
+
+    public void skipToPrevious() {
+        if (mPlayerGlue != null) {
+            mPlayerGlue.previous();
+        }
+    }
+
+    public void rewind() {
+        if (mPlayerGlue != null) {
+            mPlayerGlue.rewind();
+        }
+    }
+
+    public void fastForward() {
+        if (mPlayerGlue != null) {
+            mPlayerGlue.fastForward();
+        }
+    }
+
+    private int getPlayerRowIndex() {
+        int selectedPosition = 0;
+
+        if (mRowsSupportFragment != null && mRowsSupportFragment.getVerticalGridView() != null) {
+            selectedPosition = mRowsSupportFragment.getVerticalGridView().getSelectedPosition();
+        }
+
+        return selectedPosition;
+    }
+
+    private void setPlayerRowIndex(int index) {
+        if (mRowsSupportFragment != null && mRowsSupportFragment.getVerticalGridView() != null) {
+            mRowsSupportFragment.getVerticalGridView().setSelectedPosition(index);
+        }
+    }
+
+    @Override
+    public void restartEngine() {
+        if (isDetached() || getContext() == null) {
+            Log.e(TAG, "Can't restart engine. Seems that player activity is being destroyed.");
+            return;
+        }
+
+        releasePlayer();
+        initializePlayer();
+    }
+
+    @Override
+    public void reloadPlayback() {
+        if (mPlayer != null) {
+            mPlaybackPresenter.onEngineReleased();
+            mPlaybackPresenter.onEngineInitialized();
+        }
+    }
+
+    public void maybeReleasePlayer() {
+        if (isEngineBlocked()) {
+            Log.d(TAG, "releasePlayer: Playback activity is blocked. Exiting...");
+            return;
+        }
+
+        releasePlayer();
+    }
+
+    private void releasePlayer() {
+        if (mPlayer != null) {
+            Log.d(TAG, "releasePlayer: Start releasing player engine...");
+            mPlaybackPresenter.onEngineReleased();
+            destroyPlayerObjects();
+        }
+    }
+
+    private void initializePlayer() {
+        if (mPlayer != null) {
+            Log.d(TAG, "Skip player initialization.");
+            return;
+        }
+
+        createPlayerObjects();
+
+        mPlaybackPresenter.setView(this);
+        mPlaybackPresenter.onEngineInitialized();
+    }
+
+    private void destroyPlayerObjects() {
+        setAdapter(null);
+        if (mRowsAdapter != null) {
+            mRowsAdapter.clear();
+            mRowsAdapter = null;
+        }
+        setPlaybackRow(null);
+        setOnPlaybackItemViewClickedListener(null);
+        setHostCallback(null);
+        setPlaybackSeekUiClient(null);
+        setPlaybackRowPresenter(null);
+        setOnKeyInterceptListener(null);
+        if (mRowsSupportFragment != null && mRowsSupportFragment.getVerticalGridView() != null) {
+            mRowsSupportFragment.getVerticalGridView().setAdapter(null);
+            mRowsSupportFragment.getBridgeAdapter().clear();
+            mRowsSupportFragment.getBridgeAdapter().getPresenterMapper().clear();
+            mRowsSupportFragment = null;
+        }
+        if (mMediaSessionConnector != null) {
+            mMediaSessionConnector.setPlayer(null);
+            mMediaSessionConnector.setControlDispatcher(null);
+            mMediaSessionConnector.setMediaMetadataProvider(null);
+            mMediaSessionConnector.setQueueNavigator(null);
+            mMediaSessionConnector = null;
+        }
+        if (mMediaSession != null) {
+            mMediaSession.setActive(false);
+            mMediaSession.release();
+            mMediaSession = null;
+        }
+        if (mPlayerGlue != null) {
+            ((PlaybackTransportRowPresenter) mPlayerGlue.getPlaybackRowPresenter()).setOnActionLongClickedListener(null);
+            ((PlaybackTransportRowPresenter) mPlayerGlue.getPlaybackRowPresenter()).setOnActionClickedListener(null);
+            mPlayerGlue.getPlayerAdapter().onDetachedFromHost();
+            mPlayerGlue.setHost(null);
+            mPlayerGlue = null;
+        }
+        if (mDebugInfoManager != null) {
+            mDebugInfoManager.show(false);
+            mDebugInfoManager = null;
+        }
+        mPlayerInitializer.release();
+        mExoPlayerController.release();
+        mPlayer = null;
+        mSubtitleManager = null;
+        if (mYouTubeOverlay != null) {
+            mYouTubeOverlay
+                    .player(null)
+                    .playerView(null)
+                    .performListener(null);
+        }
+        mDoubleTapPlayerAdapter = null;
+    }
+
+    private void createPlayerObjects() {
+
+        createPlayer();
+
+        createPlayerGlue();
+
+        createMediaSession();
+
+        initializePlayerRows();
+
+        initializeGlobalClock();
+
+        initializeGlobalEndingTime();
+
+        initializePixelRatio();
+
+        initializeDoubleTapHandler();
+    }
+
+    private void createPlayer() {
+        DefaultTrackSelector trackSelector = new RestoreTrackSelector(new AdaptiveTrackSelection.Factory());
+        mExoPlayerController.setTrackSelector(trackSelector);
+
+        DefaultRenderersFactory renderersFactory = new CustomOverridesRenderersFactory(getContext());
+        mPlayer = mPlayerInitializer.createPlayer(getContext(), renderersFactory, trackSelector);
+
+        mExoPlayerController.setPlayer(mPlayer);
+    }
+
+    private void createPlayerGlue() {
+        PlayerAdapter playerAdapter = new LeanbackPlayerAdapter(getContext(), mPlayer, UPDATE_DELAY_MS);
+
+        OnActionClickedListener playerActionListener = new PlayerActionListener();
+        mPlayerGlue = new VideoPlayerGlue(getContext(), playerAdapter, playerActionListener);
+        mPlayerGlue.setHost(new SurfacePlaybackFragmentGlueHost(this));
+        mPlayerGlue.setSeekEnabled(true);
+        mPlayerGlue.setLiveStateProvider(mExoPlayerController);
+        mPlayerGlue.setControlsOverlayAutoHideEnabled(false);
+        StoryboardSeekDataProvider.setSeekProvider(mPlayerGlue);
+        hideControlsOverlay(true);
+
+        mIsUIAnimationsEnabled = getPlayerTweaksData().isUIAnimationsEnabled();
+
+        mExoPlayerController.setPlayerView(mPlayerGlue);
+    }
+
+    private void createSubtitleManager() {
+        if (getView() == null || mPlayer == null) {
+            return;
+        }
+
+        if (mSubtitleManager == null) {
+            mSubtitleManager = new SubtitleManager(getView().findViewById(R.id.leanback_subtitles));
+
+            if (mPlayer.getTextComponent() != null) {
+                mPlayer.getTextComponent().addTextOutput(mSubtitleManager);
+            }
+        }
+    }
+
+    private void createDebugManager() {
+        if (getView() == null) {
+            return;
+        }
+
+        if (mDebugInfoManager == null) {
+            mDebugInfoManager = new DebugInfoManager(getView().findViewById(R.id.debug_view_group), mPlayer, mPlayerInitializer);
+        }
+    }
+
+    private void initializeGlobalClock() {
+        if (getView() == null) {
+            return;
+        }
+
+        DateTimeView clock = getView().findViewById(R.id.global_time);
+        clock.showDate(false);
+        clock.setVisibility(getPlayerData().isGlobalClockEnabled() ? View.VISIBLE : View.GONE);
+    }
+
+    private void initializeGlobalEndingTime() {
+        if (getView() == null) {
+            return;
+        }
+
+        EndingTimeView endingTime = getView().findViewById(R.id.global_ending_time);
+        endingTime.setVisibility(getPlayerData().isGlobalEndingTimeEnabled() ? View.VISIBLE : View.GONE);
+    }
+
+    private void initializePixelRatio() {
+        setPixelRatio(getPlayerTweaksData().getPixelRatio());
+    }
+
+    private void initializeDoubleTapHandler() {
+        if (getContext() == null || getView() == null || DeviceKind.isTouch(getContext()) || !Helpers.isTouchSupported(getContext())) {
+            return;
+        }
+
+        if (mYouTubeOverlay == null) {
+            ViewStub youTubeOverlayStub = getView().findViewById(R.id.youtube_overlay_stub);
+            if (youTubeOverlayStub != null) {
+                mYouTubeOverlay = (YouTubeOverlay) youTubeOverlayStub.inflate();
+            } else {
+                mYouTubeOverlay = getView().findViewById(R.id.youtube_overlay);
+            }
+        }
+
+        mDoubleTapPlayerAdapter = new DoubleTapPlayerAdapter(getView());
+        mDoubleTapPlayerAdapter.onSingleTap(this::applyTickle);
+        mDoubleTapPlayerAdapter.controller(mYouTubeOverlay);
+        mYouTubeOverlay
+                .player(mPlayer)
+                .playerView(mDoubleTapPlayerAdapter)
+                .seekSeconds(getPlayerData().getSeekIncrementMs() / 1_000)
+                .performListener(new PerformListener() {
+            @Override
+            public void onAnimationStart() {
+                mYouTubeOverlay.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onAnimationEnd() {
+                mYouTubeOverlay.setVisibility(View.GONE);
+            }
+
+            @Override
+            public Boolean shouldForward(@NonNull Player player, @NonNull DoubleTapPlayerView playerView, float posX) {
+                if (player.getPlaybackState() == PlaybackState.STATE_ERROR ||
+                        player.getPlaybackState() == PlaybackState.STATE_NONE ||
+                        player.getPlaybackState() == PlaybackState.STATE_STOPPED) {
+
+                    playerView.cancelInDoubleTapMode();
+                    return false;
+                }
+
+                if (player.getCurrentPosition() > 500 && posX < playerView.getPlayerWidth() * 0.35)
+                    return false;
+
+                if (player.getCurrentPosition() < player.getDuration() && posX > playerView.getPlayerWidth() * 0.65)
+                    return true;
+
+                return false;
+            }
+        });
+    }
+
+    private void createMediaSession() {
+        if (VERSION.SDK_INT <= 19 || getContext() == null) {
+            return;
+        }
+
+        boolean disableNotifications = getPlayerTweaksData().isPlaybackNotificationsDisabled();
+        mMediaSession = new MediaSessionCompat(getContext().getApplicationContext(), getContext().getPackageName());
+        mMediaSession.setActive(!disableNotifications);
+        mMediaSessionConnector = new MediaSessionConnector(mMediaSession);
+
+        try {
+            mMediaSessionConnector.setPlayer(mPlayer);
+        } catch (NoSuchMethodError e) {
+            return;
+        }
+
+        mMediaSessionConnector.setMediaMetadataProvider(player -> {
+            if (getVideo() == null) {
+                return null;
+            }
+
+            MediaMetadataCompat.Builder metadataBuilder = new MediaMetadataCompat.Builder();
+
+            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, getVideo().videoId);
+            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_TITLE, getVideo().getTitleFull());
+            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, getVideo().getTitleFull());
+            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_ARTIST, getVideo().getAuthor());
+            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, Helpers.toString(getVideo().getSecondTitleFull()));
+            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, getVideo().getCardImageUrl());
+            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, getVideo().getCardImageUrl());
+            metadataBuilder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, getDurationMs());
+
+            return metadataBuilder.build();
+        });
+
+        mMediaSessionConnector.setQueueNavigator(new BackboneQueueNavigator() {
+            @Override
+            public long getSupportedQueueNavigatorActions(Player player) {
+                return PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SKIP_TO_NEXT;
+            }
+
+            @Override
+            public void onSkipToPrevious(Player player, ControlDispatcher controlDispatcher) {
+                mPlaybackPresenter.onPreviousClicked();
+            }
+
+            @Override
+            public void onSkipToNext(Player player, ControlDispatcher controlDispatcher) {
+                mPlaybackPresenter.onNextClicked();
+            }
+        });
+
+        mMediaSessionConnector.setControlDispatcher(new DefaultControlDispatcher() {
+            @Override
+            public boolean dispatchSetPlayWhenReady(Player player, boolean playWhenReady) {
+                if (System.currentTimeMillis() - getPlayerData().getAfrSwitchTimeMs() < 5_000) {
+                    return false;
+                }
+
+                return super.dispatchSetPlayWhenReady(player, playWhenReady);
+            }
+        });
+    }
+
+    private void initializePlayerRows() {
+        mRowsSupportFragment = (RowsSupportFragment) getChildFragmentManager().findFragmentById(
+                R.id.playback_controls_dock);
+
+        ClassPresenterSelector presenterSelector = new ClassPresenterSelector();
+        presenterSelector.addClassPresenter(
+                mPlayerGlue.getControlsRow().getClass(), mPlayerGlue.getPlaybackRowPresenter());
+        presenterSelector.addClassPresenter(ListRow.class, mRowPresenter);
+
+        mRowsAdapter = new ArrayObjectAdapter(presenterSelector);
+
+        mRowsAdapter.add(mPlayerGlue.getControlsRow());
+
+        setAdapter(mRowsAdapter);
+    }
+
+    private void initPresenters() {
+        mRowPresenter = new CustomListRowPresenter() {
+            @Override
+            protected void onBindRowViewHolder(RowPresenter.ViewHolder holder, Object item) {
+                super.onBindRowViewHolder(holder, item);
+
+                focusPendingSuggestedItem(holder);
+            }
+
+            @Override
+            protected void onRowViewSelected(RowPresenter.ViewHolder holder, boolean selected) {
+                super.onRowViewSelected(holder, selected);
+
+                updatePlayerBackground();
+
+            }
+        };
+        mRowPresenter.enableChildRoundedCorners(getMainUIData().isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
+
+        mCardPresenter = new VideoCardPresenter();
+        mShortsPresenter = new ShortsCardPresenter();
+    }
+
+    private void setupEventListeners() {
+        setOnItemViewClickedListener(new ItemViewClickedListener());
+        setOnItemViewSelectedListener(new ItemViewSelectedListener());
+        mCardPresenter.setOnItemViewLongPressedListener(new ItemViewLongPressedListener());
+        mShortsPresenter.setOnItemViewLongPressedListener(new ItemViewLongPressedListener());
+    }
+
+    private final class ItemViewLongPressedListener implements OnItemLongPressedListener {
+        @Override
+        public void onItemLongPressed(
+                Presenter.ViewHolder itemViewHolder,
+                Object item) {
+
+            if (item instanceof Video) {
+                mPlaybackPresenter.onSuggestionItemLongClicked((Video) item);
+            }
+        }
+    }
+
+    private final class ItemViewClickedListener implements androidx.leanback.widget.OnItemViewClickedListener {
+        @Override
+        public void onItemClicked(
+                Presenter.ViewHolder itemViewHolder,
+                Object item,
+                RowPresenter.ViewHolder rowViewHolder,
+                Row row) {
+
+            if (item instanceof Video) {
+                mPlaybackPresenter.onSuggestionItemClicked((Video) item);
+            }
+        }
+    }
+
+    private final class ItemViewSelectedListener implements OnItemViewSelectedListener {
+        @Override
+        public void onItemSelected(Presenter.ViewHolder itemViewHolder, Object item,
+                                   RowPresenter.ViewHolder rowViewHolder, Row row) {
+            if (item instanceof Video) {
+                mBackgroundManager.setBackgroundFrom((Video) item);
+
+                checkScrollEnd((Video)item);
+            }
+        }
+
+        private void checkScrollEnd(Video item) {
+            for (VideoGroupObjectAdapter adapter : mVideoGroupAdapters.values()) {
+                int index = adapter.indexOf(item);
+
+                if (index != -1) {
+                    int size = adapter.size();
+                    if (index > (size - 4)) {
+                        mPlaybackPresenter.onScrollEnd(item);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    private class PlayerActionListener implements VideoPlayerGlue.OnActionClickedListener {
+        @Override
+        public void onPrevious() {
+            mPlaybackPresenter.onPreviousClicked();
+        }
+
+        @Override
+        public void onNext() {
+            mPlaybackPresenter.onNextClicked();
+        }
+
+        @Override
+        public void onPlay() {
+            mPlaybackPresenter.onPlayClicked();
+        }
+
+        @Override
+        public void onPause() {
+            mPlaybackPresenter.onPauseClicked();
+        }
+
+        @Override
+        public void onAction(int actionId, int actionIndex) {
+            mPlaybackPresenter.onButtonClicked(actionId, actionIndex);
+        }
+
+        @Override
+        public void onLongAction(int actionId, int actionIndex) {
+            mPlaybackPresenter.onButtonLongClicked(actionId, actionIndex);
+        }
+
+        @Override
+        public void onTopEdgeFocused() {
+            showOverlay(false);
+        }
+
+        @Override
+        public boolean onKeyDown(int keyCode) {
+            return mPlaybackPresenter.onKeyDown(keyCode);
+        }
+    }
+
+    @Override
+    public void setVideo(Video video) {
+        mExoPlayerController.setVideo(video);
+
+        if (mToobUi != null) {
+            mToobUi.onNewVideo(video);
+        }
+
+        if (mPlayerGlue != null && video != null) {
+            mPlayerGlue.setTitle(video.getTitleFull() != null ? video.getTitleFull() : "...");
+            mPlayerGlue.setSubtitle(video.getSecondTitleFull() != null ? createSubtitle(video) : "...");
+            mPlayerGlue.setVideo(video);
+        }
+    }
+
+    @Override
+    public void showBackground(String url) {
+        mBackgroundManager.showBackground(url);
+    }
+
+    @Override
+    public void showBackgroundColor(int colorResId) {
+        mBackgroundManager.showBackgroundColor(colorResId);
+    }
+
+    private CharSequence createSubtitle(Video video) {
+        CharSequence result = video.getSecondTitleFull();
+
+        if (getContext() != null && video.isLive) {
+            result = TextUtils.concat( result, " ", Video.TERTIARY_TEXT_DELIM, " ", Utils.color(getContext().getString(R.string.badge_live), ContextCompat.getColor(getContext(), R.color.red)));
+        }
+
+        if (getContext() != null && video.likeCount != null) {
+            result = TextUtils.concat(result, " ", Video.TERTIARY_TEXT_DELIM, " ", video.likeCount, Helpers.NON_BREAKING_SPACE, Helpers.THUMB_UP);
+        }
+
+        if (getContext() != null && video.dislikeCount != null) {
+            result = TextUtils.concat(result, " ", Video.TERTIARY_TEXT_DELIM, " ", video.dislikeCount, Helpers.NON_BREAKING_SPACE, Helpers.THUMB_DOWN);
+        }
+
+        if (getContext() != null && video.subscriberCount != null) {
+            result = TextUtils.concat(result, " ", Video.TERTIARY_TEXT_DELIM, " ", video.subscriberCount.replace(" ", Helpers.NON_BREAKING_SPACE));
+        }
+
+        return result;
+    }
+
+    private CharSequence createNextTitle(Video video) {
+        CharSequence result = null;
+
+        if (video != null) {
+            result = YouTubeHelper.createInfo(video.getTitle(), video.getAuthor());
+        }
+
+        return result;
+    }
+
+    @Override
+    public void loadStoryboard() {
+        if (mPlayerGlue.getSeekProvider() instanceof StoryboardSeekDataProvider) {
+            ((StoryboardSeekDataProvider) mPlayerGlue.getSeekProvider()).init(getVideo(), mExoPlayerController.getDurationMs());
+        }
+    }
+
+    @Override
+    public void setTitle(String title) {
+        mPlayerGlue.setTitle(title);
+
+        if (mToobUi != null) {
+            mToobUi.onTitle(title);
+        }
+    }
+
+    @Override
+    public void showProgressBar(boolean show) {
+        if (mToobUi != null) {
+            mToobUi.onProgressBar(show);
+            return;
+        }
+
+        if (getProgressBarManager() == null) {
+            return;
+        }
+
+        if (mExoPlayerController.isLoading() || mExoPlayerController.isBuffering()) {
+            return;
+        }
+
+        if (show) {
+            getProgressBarManager().show();
+        } else {
+            getProgressBarManager().hide();
+        }
+    }
+
+    @Override
+    public void setSeekBarSegments(List<SeekBarSegment> segments) {
+        if (mPlayerGlue != null) {
+            mPlayerGlue.setSeekBarSegments(segments);
+        }
+
+        if (mToobUi != null) {
+            mToobUi.onSeekBarSegments(segments);
+        }
+    }
+
+    @Override
+    public void updateEndingTime() {
+        if (getView() != null) {
+            EndingTimeView endingTime = getView().findViewById(R.id.global_ending_time);
+            endingTime.update();
+        }
+    }
+
+    @Override
+    public void setChatReceiver(ChatReceiver chatReceiver) {
+        if (getView() != null) {
+            LiveChatView liveChat = getView().findViewById(R.id.live_chat);
+            liveChat.setChatReceiver(chatReceiver);
+        }
+    }
+
+    @Override
+    public void openSabr(MediaItemFormatInfo formatInfo) {
+        mExoPlayerController.openSabr(formatInfo);
+    }
+
+    @Override
+    public void openDash(MediaItemFormatInfo formatInfo) {
+        mExoPlayerController.openDash(formatInfo);
+    }
+
+    @Override
+    public void openDash(InputStream dashManifest) {
+        mExoPlayerController.openDash(dashManifest);
+    }
+
+    @Override
+    public void openDashUrl(String dashManifestUrl) {
+        mExoPlayerController.openDashUrl(dashManifestUrl);
+    }
+
+    @Override
+    public void openHlsUrl(String hlsPlaylistUrl) {
+        mExoPlayerController.openHlsUrl(hlsPlaylistUrl);
+    }
+
+    @Override
+    public void openUrlList(List<String> urlList) {
+        mExoPlayerController.openUrlList(urlList);
+    }
+
+    @Override
+    public void openMerged(MediaItemFormatInfo formatInfo, String hlsPlaylistUrl) {
+        mExoPlayerController.openMerged(formatInfo, hlsPlaylistUrl);
+    }
+
+    @Override
+    public void openMerged(InputStream dashManifest, String hlsPlaylistUrl) {
+        mExoPlayerController.openMerged(dashManifest, hlsPlaylistUrl);
+    }
+
+    @Override
+    public long getPositionMs() {
+        return mExoPlayerController.getPositionMs();
+    }
+
+    @Override
+    public void setPositionMs(long positionMs) {
+        mExoPlayerController.setPositionMs(positionMs);
+    }
+
+    @Override
+    public long getDurationMs() {
+        return mExoPlayerController.getDurationMs();
+    }
+
+    @Override
+    public void setPlayWhenReady(boolean play) {
+        mExoPlayerController.setPlayWhenReady(play);
+    }
+
+    @Override
+    public boolean getPlayWhenReady() {
+        return mExoPlayerController.getPlayWhenReady();
+    }
+
+    @Override
+    public boolean isPlaying() {
+        return mExoPlayerController.isPlaying();
+    }
+
+    @Override
+    public boolean isLoading() {
+        return mExoPlayerController.isLoading();
+    }
+
+    @Override
+    public List<FormatItem> getVideoFormats() {
+        return mExoPlayerController.getVideoFormats();
+    }
+
+    @Override
+    public List<FormatItem> getAudioFormats() {
+        return mExoPlayerController.getAudioFormats();
+    }
+
+    @Override
+    public List<FormatItem> getSubtitleFormats() {
+        return mExoPlayerController.getSubtitleFormats();
+    }
+
+    @Override
+    public void setFormat(FormatItem formatItem) {
+        mExoPlayerController.selectFormat(formatItem);
+    }
+
+    @Override
+    public FormatItem getVideoFormat() {
+        return mExoPlayerController.getVideoFormat();
+    }
+
+    @Override
+    public FormatItem getAudioFormat() {
+        return mExoPlayerController.getAudioFormat();
+    }
+
+    @Override
+    public FormatItem getSubtitleFormat() {
+        return mExoPlayerController.getSubtitleFormat();
+    }
+
+    @Override
+    public boolean isEngineInitialized() {
+        return mPlayer != null;
+    }
+
+    @Override
+    public void blockEngine(boolean block) {
+        mIsEngineBlocked = block;
+    }
+
+    @Override
+    public boolean isEngineBlocked() {
+        return mIsEngineBlocked;
+    }
+
+    @Override
+    public boolean isInPIPMode() {
+        PlaybackActivity playbackActivity = (PlaybackActivity) getActivity();
+
+        if (playbackActivity == null) {
+            return false;
+        }
+
+        return playbackActivity.isInPipMode();
+    }
+
+    @Override
+    public boolean containsMedia() {
+        return mExoPlayerController.containsMedia();
+    }
+
+    @Override
+    public float getSpeed() {
+        return mExoPlayerController.getSpeed();
+    }
+
+    @Override
+    public void setSpeed(float speed) {
+        mExoPlayerController.setSpeed(speed);
+        setButtonState(R.id.action_video_speed, speed != 1.0f ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
+    }
+
+    @Override
+    public float getPitch() {
+        return mExoPlayerController.getPitch();
+    }
+
+    @Override
+    public void setPitch(float pitch) {
+        mExoPlayerController.setPitch(pitch);
+    }
+
+    @Override
+    public float getVolume() {
+        return mExoPlayerController.getVolume();
+    }
+
+    @Override
+    public void setVolume(float volume) {
+        mExoPlayerController.setVolume(volume);
+    }
+
+    @Override
+    public int getResizeMode() {
+        return getResize();
+    }
+
+    @Override
+    public void setResizeMode(int mode) {
+        setResize(mode);
+    }
+
+    @Override
+    public void setZoomPercents(int percents) {
+        setZoom(percents);
+    }
+
+    @Override
+    public void setAspectRatio(float ratio) {
+        setAspect(ratio);
+    }
+
+    @Override
+    public void setRotationAngle(int angle) {
+        setRotation(angle);
+    }
+
+    @Override
+    public void setVideoFlipEnabled(boolean enabled) {
+        setFlipEnabled(enabled);
+    }
+
+    @Override
+    public void setVideoGravity(int gravity) {
+        setGravity(gravity);
+    }
+
+    @Override
+    public Throwable getUnthrownError() {
+        return mExoPlayerController.getUnthrownError();
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+
+        Log.d(TAG, "Destroying PlaybackFragment...");
+
+        releasePlayer();
+
+        if (mPlaybackPresenter.getView() == this) {
+            mPlaybackPresenter.onViewDestroyed();
+        }
+    }
+
+    @Override
+    public Video getVideo() {
+        if (mExoPlayerController == null) {
+            return null;
+        }
+
+        return mExoPlayerController.getVideo();
+    }
+
+    @Override
+    public void finish() {
+        LeanbackActivity activity = getLeanbackActivity();
+
+        if (activity != null) {
+            activity.finish();
+        }
+    }
+
+    @Override
+    public void finishReally() {
+        LeanbackActivity activity = getLeanbackActivity();
+
+        if (activity != null) {
+            activity.finishReally();
+        }
+    }
+
+    @Override
+    public boolean isOverlayShown() {
+        if (mToobUi != null) {
+            return mToobUi.isOverlayShown();
+        }
+
+        return isControlsOverlayVisible();
+    }
+
+    @Override
+    public boolean isSuggestionsShown() {
+        if (mToobUi != null) {
+            return mToobUi.isSuggestionsShown();
+        }
+
+        return isControlsOverlayVisible() && getPlayerRowIndex() != 0;
+    }
+
+    @Override
+    public boolean isControlsShown() {
+        if (mToobUi != null) {
+            return mToobUi.isControlsShown();
+        }
+
+        return isControlsOverlayVisible() && getPlayerRowIndex() == 0;
+    }
+
+    @Override
+    public void showControlsOverlay(boolean runAnimation) {
+        if (mToobUi != null) {
+            mToobUi.onTickle();
+            return;
+        }
+
+        super.showControlsOverlay(mIsUIAnimationsEnabled);
+
+        if (mIsControlsShownPreviously != null && mIsControlsShownPreviously) {
+            return;
+        }
+
+        updatePlayerBackground();
+
+        if (mPlayerGlue != null) {
+            mPlayerGlue.setControlsVisibility(true);
+        }
+
+        if (mPlaybackPresenter != null) {
+            mPlaybackPresenter.onControlsShown(true);
+        }
+
+        mIsControlsShownPreviously = true;
+    }
+
+    @Override
+    public void hideControlsOverlay(boolean runAnimation) {
+        if (mToobUi != null) {
+            super.hideControlsOverlay(false);
+            return;
+        }
+
+        super.hideControlsOverlay(mIsUIAnimationsEnabled);
+
+        if (mIsControlsShownPreviously != null && !mIsControlsShownPreviously) {
+            return;
+        }
+
+        if (mPlayerGlue != null) {
+            mPlayerGlue.setControlsVisibility(false);
+        }
+
+        if (mPlaybackPresenter != null) {
+            mPlaybackPresenter.onControlsShown(false);
+        }
+
+        mIsControlsShownPreviously = false;
+    }
+
+    @Override
+    public void showOverlay(boolean show) {
+        if (forbidShowOverlay(show)) {
+            return;
+        }
+
+        if (mToobUi != null) {
+            mToobUi.showOverlay(show);
+            return;
+        }
+
+        if (show) {
+            showControlsOverlay(true);
+        } else {
+            hideControlsOverlay(true);
+        }
+    }
+
+    @Override
+    public void showSuggestions(boolean show) {
+        if (forbidShowOverlay(show)) {
+            return;
+        }
+
+        if (mToobUi != null) {
+            mToobUi.showSuggestions(show);
+            return;
+        }
+
+        showOverlay(show);
+
+        if (show && !isSuggestionsShown() && !isSuggestionsEmpty()) {
+            setPlayerRowIndex(1);
+        }
+    }
+
+    @Override
+    public void showControls(boolean show) {
+        if (forbidShowOverlay(show)) {
+            return;
+        }
+
+        if (mToobUi != null) {
+            mToobUi.showControls(show);
+            return;
+        }
+
+        showOverlay(show);
+
+        setPlayerRowIndex(0);
+    }
+
+    @Override
+    public int getButtonState(int buttonId) {
+        if (mPlayerGlue == null) {
+            return -1;
+        }
+
+        return mPlayerGlue.getButtonState(buttonId);
+    }
+
+    @Override
+    public void setButtonState(int buttonId, int buttonState) {
+        if (mPlayerGlue != null) {
+            mPlayerGlue.setButtonState(buttonId, buttonState);
+        }
+
+        if (mToobUi != null) {
+            mToobUi.onButtonState(buttonId, buttonState);
+        }
+    }
+
+    @Override
+    public void setChannelIcon(String iconUrl) {
+        if (mPlayerGlue != null) {
+            mPlayerGlue.setChannelIcon(iconUrl);
+        }
+
+        if (mToobUi != null) {
+            mToobUi.onChannelIcon(iconUrl);
+        }
+    }
+
+    @Override
+    public void setSeekPreviewTitle(String title) {
+        if (mPlayerGlue != null) {
+            mPlayerGlue.setSeekPreviewTitle(title);
+        }
+    }
+
+    @Override
+    public void setNextTitle(Video nextVideo) {
+        if (mToobUi != null) {
+            mToobUi.onNextVideo(nextVideo);
+        }
+        if (mPlayerGlue != null) {
+            mPlayerGlue.setNextTitle(createNextTitle(nextVideo));
+        }
+    }
+
+    @Override
+    public void showDebugInfo(boolean show) {
+        createDebugManager();
+        if (mDebugInfoManager != null) {
+            mDebugInfoManager.show(show);
+        }
+    }
+
+    @Override
+    public void showSubtitles(boolean show) {
+        createSubtitleManager();
+        if (mSubtitleManager != null) {
+            mSubtitleManager.show(show);
+        }
+    }
+
+    public boolean isDebugInfoShown() {
+        createDebugManager();
+        return mDebugInfoManager != null && mDebugInfoManager.isShown();
+    }
+
+    @Override
+    public void updateSuggestions(VideoGroup group) {
+        if (mToobUi != null) {
+            mToobUi.onSuggestionsChanged();
+        }
+
+        if (mRowsAdapter == null) {
+            Log.e(TAG, "Related videos row not initialized yet.");
+            return;
+        }
+
+        if (group == null || group.isEmpty()) {
+            Log.e(TAG, "Suggestions row is empty!");
+            return;
+        }
+
+        if (group.getAction() == VideoGroup.ACTION_SYNC) {
+            VideoGroupObjectAdapter adapter = mVideoGroupAdapters.get(group.getId());
+            if (adapter != null) {
+                adapter.sync(group);
+            }
+            return;
+        } else if (group.getAction() == VideoGroup.ACTION_REPLACE) {
+            VideoGroupObjectAdapter adapter = mVideoGroupAdapters.get(group.getId());
+            if (adapter != null) {
+                adapter.clear();
+                adapter.add(group);
+                return;
+            }
+        }
+
+        VideoGroupObjectAdapter existingAdapter = GridFragmentHelper.findRelatedAdapter(mVideoGroupAdapters, group, this::freeze);
+
+        if (existingAdapter == null) {
+            HeaderItem rowHeader = new HeaderItem(group.getTitle());
+            int videoGroupId = group.getId();
+
+            VideoGroupObjectAdapter videoGroupAdapter = new VideoGroupObjectAdapter(group, group.isShorts() ? mShortsPresenter : mCardPresenter);
+
+            mVideoGroupAdapters.put(videoGroupId, videoGroupAdapter);
+
+            ListRow row = new ListRow(rowHeader, videoGroupAdapter);
+
+            int newPosition = group.getPosition() + SUGGESTIONS_START_INDEX;
+            if (group.getPosition() == -1 || newPosition > mRowsAdapter.size()) {
+                mRowsAdapter.add(row);
+            } else {
+                mRowsAdapter.add(newPosition, row);
+            }
+        } else {
+            Log.d(TAG, "Continue row %s %s", group.getTitle(), System.currentTimeMillis());
+
+            freeze(true);
+
+            existingAdapter.add(group);
+
+            freeze(false);
+        }
+    }
+
+    @Override
+    public void removeSuggestions(VideoGroup group) {
+        if (mToobUi != null) {
+            mToobUi.onSuggestionsChanged();
+        }
+
+        if (group == null) {
+            return;
+        }
+
+        VideoGroupObjectAdapter adapter = mVideoGroupAdapters.get(group.getId());
+
+        if (adapter != null) {
+            adapter.remove(group);
+
+            if (adapter.isEmpty()) {
+                int position = getSuggestionsIndex(group);
+                if (position != -1) {
+                    mVideoGroupAdapters.remove(group.getId());
+                    mRowsAdapter.removeItems(position + SUGGESTIONS_START_INDEX, 1);
+                }
+            }
+        }
+    }
+
+    @Override
+    public int getSuggestionsIndex(VideoGroup group) {
+        if (mRowsAdapter == null) {
+            Log.e(TAG, "Related videos row not initialized yet.");
+            return -1;
+        }
+
+        VideoGroupObjectAdapter existingAdapter = mVideoGroupAdapters.get(group.getId());
+
+        int index = getRowAdapterIndex(existingAdapter);
+
+        return index != -1 ? index - SUGGESTIONS_START_INDEX : -1;
+    }
+
+    private int getRowAdapterIndex(VideoGroupObjectAdapter adapter) {
+        int index = -1;
+
+        for (int i = 0; i < mRowsAdapter.size(); i++) {
+            Object row = mRowsAdapter.get(i);
+
+            if (row instanceof ListRow) {
+                ObjectAdapter current = ((ListRow) row).getAdapter();
+
+                if (current == adapter) {
+                    index = mRowsAdapter.indexOf(row);
+                    break;
+                }
+            }
+        }
+
+        return index;
+    }
+
+    @Override
+    public VideoGroup getSuggestionsByIndex(int rowIndex) {
+        if (getVideo() == null || !getVideo().hasVideo()) {
+            return null;
+        }
+
+        int realIndex = rowIndex + SUGGESTIONS_START_INDEX;
+        Object row = mRowsAdapter != null && mRowsAdapter.size() > realIndex ? mRowsAdapter.get(realIndex) : null;
+
+        VideoGroup result = null;
+
+        if (row instanceof ListRow) {
+            VideoGroupObjectAdapter adapter = (VideoGroupObjectAdapter) ((ListRow) row).getAdapter();
+            result = VideoGroup.from(adapter.getAll());
+        }
+
+        return result;
+    }
+
+    @Override
+    public void focusSuggestedItem(int index) {
+        if (mRowsSupportFragment != null) {
+            ViewHolder vh = mRowsSupportFragment.getRowViewHolder(SUGGESTIONS_START_INDEX);
+            if (vh instanceof ListRowPresenter.ViewHolder) {
+                ((ListRowPresenter.ViewHolder) vh).getGridView().setSelectedPosition(index);
+            }
+        }
+    }
+
+    @Override
+    public void focusSuggestedItem(Video video) {
+        if (mToobUi != null) {
+            mToobUi.onFocusRelated(video);
+        }
+
+        if (mPendingFocus != null || video == null || video.getGroup() == null) {
+            return;
+        }
+
+        mPendingFocus = video;
+
+        focusPendingSuggestedItem(null);
+    }
+
+    private void focusPendingSuggestedItem(ViewHolder holder) {
+        if (mPendingFocus == null || mPendingFocus.getGroup() == null || mRowsSupportFragment == null) {
+            return;
+        }
+
+        VideoGroupObjectAdapter existingAdapter = mVideoGroupAdapters.get(mPendingFocus.getGroup().getId());
+
+        if (existingAdapter == null) {
+            mPendingFocus = null;
+            return;
+        }
+
+        ViewHolder rowViewHolder;
+
+        if (holder != null && holder.getRow() instanceof ListRow && ((ListRow) holder.getRow()).getAdapter() == existingAdapter) {
+            rowViewHolder = holder;
+        } else {
+            int rowIndex = getRowAdapterIndex(existingAdapter);
+            rowViewHolder = mRowsSupportFragment.getRowViewHolder(rowIndex);
+        }
+
+        if (rowViewHolder instanceof ListRowPresenter.ViewHolder) {
+            int index = existingAdapter.indexOf(mPendingFocus);
+            ((ListRowPresenter.ViewHolder) rowViewHolder).getGridView().setSelectedPosition(index);
+            mPendingFocus = null;
+        }
+    }
+
+    @Override
+    public void resetSuggestedPosition() {
+        setPlayerRowIndex(0);
+    }
+
+    @Override
+    public void clearSuggestions() {
+        if (mToobUi != null) {
+            mToobUi.onSuggestionsChanged();
+        }
+
+        if (mRowsAdapter != null && mRowsAdapter.size() > 1) {
+            mRowsAdapter.removeItems(SUGGESTIONS_START_INDEX, mRowsAdapter.size() - 1);
+        }
+
+        mVideoGroupAdapters.clear();
+        mPendingFocus = null;
+    }
+
+    @Override
+    public boolean isSuggestionsEmpty() {
+        return mRowsAdapter == null || mRowsAdapter.size() <= SUGGESTIONS_START_INDEX;
+    }
+
+    private void freeze(boolean freeze) {
+        if (mRowPresenter != null && mRowsSupportFragment != null) {
+            ViewHolder vh = mRowsSupportFragment.getRowViewHolder(mRowsSupportFragment.getSelectedPosition());
+            if (vh instanceof ListRowPresenter.ViewHolder) {
+                mRowPresenter.freeze(vh, freeze);
+            }
+        }
+    }
+
+    public boolean onToobKey(KeyEvent event) {
+        return mToobUi != null && mToobUi.onKey(event);
+    }
+
+    public int getToobPlaybackState() {
+        return mPlayer != null ? mPlayer.getPlaybackState() : Player.STATE_IDLE;
+    }
+
+    public long toobBufferedPositionMs() {
+        return mPlayer != null ? mPlayer.getBufferedPosition() : 0;
+    }
+
+    public void toobSeek(long positionMs) {
+        mExoPlayerController.setPositionMs(positionMs);
+        mPlaybackPresenter.onSeekPositionChanged(positionMs);
+    }
+
+    public void toobNext() {
+        mPlaybackPresenter.onNextClicked();
+    }
+
+    public void toobPrevious() {
+        mPlaybackPresenter.onPreviousClicked();
+    }
+
+    public void toobButton(int buttonId, int buttonState, boolean longClick) {
+        if (longClick) {
+            mPlaybackPresenter.onButtonLongClicked(buttonId, buttonState);
+        } else {
+            mPlaybackPresenter.onButtonClicked(buttonId, buttonState);
+        }
+    }
+
+    public void toobSuggestionClicked(Video video) {
+        mPlaybackPresenter.onSuggestionItemClicked(video);
+    }
+
+    public void toobScrollEnd(Video video) {
+        mPlaybackPresenter.onScrollEnd(video);
+    }
+
+    public void toobControlsShown(boolean shown) {
+        mPlaybackPresenter.onControlsShown(shown);
+    }
+
+    public void toobResetUiTimer() {
+        mPlaybackPresenter.onKeyDown(-1);
+    }
+
+    public boolean toobPresenterKey(int keyCode) {
+        return mPlaybackPresenter.onKeyDown(keyCode);
+    }
+
+    public PlaybackSeekDataProvider toobSeekProvider() {
+        return mPlayerGlue != null ? mPlayerGlue.getSeekProvider() : null;
+    }
+
+    public List<Video> toobSuggestions() {
+        List<Video> result = new ArrayList<>();
+
+        if (mRowsAdapter == null) {
+            return result;
+        }
+
+        for (int i = SUGGESTIONS_START_INDEX; i < mRowsAdapter.size(); i++) {
+            Object row = mRowsAdapter.get(i);
+
+            if (row instanceof ListRow && ((ListRow) row).getAdapter() instanceof VideoGroupObjectAdapter) {
+                result.addAll(((VideoGroupObjectAdapter) ((ListRow) row).getAdapter()).getAll());
+            }
+        }
+
+        return result;
+    }
+
+    private LeanbackActivity getLeanbackActivity() {
+        return (LeanbackActivity) getActivity();
+    }
+
+    @Override
+    public void resetPlayerState() {
+        mExoPlayerController.resetPlayerState();
+        showBackgroundColor(R.color.player_background);
+        setChatReceiver(null);
+        setSeekBarSegments(null);
+        setSeekPreviewTitle(null);
+    }
+
+    @Override
+    public boolean isEmbed() {
+        return false;
+    }
+
+    @Override
+    public boolean isEmbedMuted() {
+        return false;
+    }
+
+    private void showHideWidgets(boolean show) {
+        View root = getView();
+
+        if (root != null) {
+            View overlay = root.findViewById(R.id.player_overlay_wrapper);
+
+            if (overlay != null) {
+                overlay.setVisibility(show ? View.VISIBLE : View.GONE);
+            }
+
+            View liveChat = root.findViewById(R.id.live_chat_wrapper);
+
+            if (liveChat != null) {
+                liveChat.setVisibility(show ? View.VISIBLE : View.GONE);
+            }
+        }
+    }
+
+    private boolean forbidShowOverlay(boolean show) {
+        boolean showUiInPip = show && isInPIPMode();
+        boolean hideUiSeeking = !show && mPlayerGlue != null && mPlayerGlue.isSeeking();
+        return showUiInPip || hideUiSeeking;
+    }
+
+    private MainUIData getMainUIData() {
+        return MainUIData.instance(getContext());
+    }
+
+    private PlayerData getPlayerData() {
+        return PlayerData.instance(getContext());
+    }
+
+    private PlayerTweaksData getPlayerTweaksData() {
+        return PlayerTweaksData.instance(getContext());
+    }
+}

@@ -1,0 +1,3 @@
+- First public release of TOOB.
+- For Fire TV, Android TV, Google TV, Android phones and tablets, and iPhone.
+- No ads, SponsorBlock built in, updates right inside the app.

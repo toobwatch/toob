@@ -1,0 +1,58 @@
+package watch.toob.tv.ui.playback.actions;
+
+import android.content.Context;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import androidx.core.content.ContextCompat;
+import androidx.leanback.widget.PlaybackControlsRow.MultiAction;
+
+import watch.toob.common.app.models.playback.manager.PlayerConstants;
+import watch.toob.tv.R;
+
+public class PlaybackModeAction extends MultiAction {
+    private static final int INDEX_NONE = PlayerConstants.PLAYBACK_MODE_CLOSE;
+    private static final int INDEX_ONE = PlayerConstants.PLAYBACK_MODE_ONE;
+    private static final int INDEX_ALL = PlayerConstants.PLAYBACK_MODE_ALL;
+    private static final int INDEX_PAUSE = PlayerConstants.PLAYBACK_MODE_PAUSE;
+    private static final int INDEX_LIST = PlayerConstants.PLAYBACK_MODE_LIST;
+    private static final int INDEX_SHUFFLE = PlayerConstants.PLAYBACK_MODE_SHUFFLE;
+    private static final int INDEX_REVERSE_LIST = PlayerConstants.PLAYBACK_MODE_REVERSE_LIST;
+    private final Context mContext;
+
+    public PlaybackModeAction(Context context) {
+        this(context, ActionHelpers.getIconHighlightColor(context));
+    }
+
+    public PlaybackModeAction(Context context, int selectionColor) {
+        super(R.id.action_repeat);
+
+        mContext = context;
+        Drawable[] drawables = new Drawable[7];
+        BitmapDrawable repeatNoneDrawable = (BitmapDrawable) ContextCompat.getDrawable(context, R.drawable.action_mode_none);
+        BitmapDrawable repeatOneDrawable = (BitmapDrawable) ContextCompat.getDrawable(context, R.drawable.action_mode_one);
+        BitmapDrawable repeatAllDrawable = (BitmapDrawable) ContextCompat.getDrawable(context, R.drawable.action_mode_all);
+        BitmapDrawable repeatPauseDrawable = (BitmapDrawable) ContextCompat.getDrawable(context, R.drawable.action_mode_pause);
+        BitmapDrawable repeatListDrawable = (BitmapDrawable) ContextCompat.getDrawable(context, R.drawable.action_mode_list);
+        BitmapDrawable repeatShuffleDrawable = (BitmapDrawable) ContextCompat.getDrawable(context, R.drawable.action_mode_shuffle);
+        BitmapDrawable reverseListDrawable = (BitmapDrawable) ContextCompat.getDrawable(context, R.drawable.action_mode_reverse_list);
+        drawables[INDEX_NONE] = ActionHelpers.createDrawable(context, repeatNoneDrawable, selectionColor);
+        drawables[INDEX_ONE] = ActionHelpers.createDrawable(context, repeatOneDrawable, selectionColor);
+        drawables[INDEX_ALL] = ActionHelpers.createDrawable(context, repeatAllDrawable, selectionColor);
+        drawables[INDEX_PAUSE] = ActionHelpers.createDrawable(context, repeatPauseDrawable, selectionColor);
+        drawables[INDEX_LIST] = ActionHelpers.createDrawable(context, repeatListDrawable, selectionColor);
+        drawables[INDEX_SHUFFLE] = ActionHelpers.createDrawable(context, repeatShuffleDrawable, selectionColor);
+        drawables[INDEX_REVERSE_LIST] = ActionHelpers.createDrawable(context, reverseListDrawable, selectionColor);
+        setDrawables(drawables);
+
+        String[] labels = new String[drawables.length];
+        labels[INDEX_NONE] = context.getString(R.string.repeat_mode_none);
+        labels[INDEX_ONE] = context.getString(R.string.repeat_mode_one);
+        labels[INDEX_ALL] = context.getString(R.string.repeat_mode_all);
+        labels[INDEX_PAUSE] = context.getString(R.string.repeat_mode_pause);
+        labels[INDEX_LIST] = context.getString(R.string.repeat_mode_pause_alt);
+        labels[INDEX_SHUFFLE] = context.getString(R.string.repeat_mode_shuffle);
+        labels[INDEX_REVERSE_LIST] = context.getString(R.string.repeat_mode_reverse_list);
+        setLabels(labels);
+    }
+
+}

@@ -1,0 +1,6 @@
+HSPLwatch/toob/tv/redesign/**->**(**)**
+Lwatch/toob/tv/redesign/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlinx/coroutines/**;
+HSPLcom/bumptech/glide/**->**(**)**
+Lcom/bumptech/glide/**;

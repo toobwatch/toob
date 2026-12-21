@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Helirada: õpitud eelistused</string>
+    <string name="toob_audio_learned_none">Midagi pole veel õpitud: iga video algab algse heliga</string>
+    <string name="toob_audio_learned_original">algne heli</string>
+    <string name="toob_audio_learned_dub">%1$s dubleerimine</string>
+    <string name="toob_audio_learned_reset">Unusta õpitu</string>
+    <string name="toob_audio_learned_reset_done">Helirada eelistused lähtestatud</string>
+    <string name="toob_licenses">Avatud lähtekoodiga litsentsid</string>
+    <string name="toob_licenses_intro">TOOB kasutab allolevat avatud lähtekoodiga tarkvara, sh yuliskovi koodi. Aitäh kõigile osalejatele!</string>
+    <string name="toob_feedback">Saada tagasisidet</string>
+    <string name="toob_feedback_scan">Skänni kood telefoniga</string>
+    <string name="toob_send_stats">Saada anonüümseid kasutusandmeid</string>
+    <string name="toob_send_crashes">Saada kokkujooksmise aruandeid</string>
+    <string name="toob_blocked_title">See versioon ei tööta enam</string>
+    <string name="toob_blocked_body">Uuenda TOOB, et vaatamist jätkata.</string>
+    <string name="toob_blocked_exit">Välju</string>
+</resources>

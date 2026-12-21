@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">音軌：已學習的偏好</string>
+    <string name="toob_audio_learned_none">尚未學習任何內容：每部影片都會以原始聲音開始</string>
+    <string name="toob_audio_learned_original">原始聲音</string>
+    <string name="toob_audio_learned_dub">%1$s 配音</string>
+    <string name="toob_audio_learned_reset">清除已學習內容</string>
+    <string name="toob_audio_learned_reset_done">音軌偏好已重設</string>
+    <string name="toob_licenses">開放原始碼授權</string>
+    <string name="toob_licenses_intro">TOOB 使用以下開放原始碼軟體，包括 yuliskov 的程式碼。感謝所有參與的人！</string>
+    <string name="toob_feedback">傳送意見回饋</string>
+    <string name="toob_feedback_scan">用手機掃描這個 QR 碼</string>
+    <string name="toob_send_stats">傳送匿名使用數據</string>
+    <string name="toob_send_crashes">傳送當機報告</string>
+    <string name="toob_blocked_title">這個版本已無法使用</string>
+    <string name="toob_blocked_body">請更新 TOOB 以繼續觀看。</string>
+    <string name="toob_blocked_exit">結束</string>
+</resources>

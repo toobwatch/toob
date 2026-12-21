@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">ऑडियो ट्रैक: सीखी हुई पसंद</string>
+    <string name="toob_audio_learned_none">अभी कुछ नहीं सीखा: हर वीडियो असली आवाज़ से शुरू होता है</string>
+    <string name="toob_audio_learned_original">असली आवाज़</string>
+    <string name="toob_audio_learned_dub">%1$s डबिंग</string>
+    <string name="toob_audio_learned_reset">सीखा हुआ भूल जाएँ</string>
+    <string name="toob_audio_learned_reset_done">ऑडियो ट्रैक की पसंद रीसेट हो गई</string>
+    <string name="toob_licenses">ओपन सोर्स लाइसेंस</string>
+    <string name="toob_licenses_intro">TOOB नीचे दिए ओपन सोर्स सॉफ़्टवेयर का उपयोग करता है, जिसमें yuliskov का कोड भी शामिल है। सभी योगदानकर्ताओं का धन्यवाद!</string>
+    <string name="toob_feedback">फ़ीडबैक भेजें</string>
+    <string name="toob_feedback_scan">अपने फ़ोन से कोड स्कैन करें</string>
+    <string name="toob_send_stats">गुमनाम उपयोग के आँकड़े भेजें</string>
+    <string name="toob_send_crashes">क्रैश रिपोर्ट भेजें</string>
+    <string name="toob_blocked_title">यह वर्शन अब काम नहीं करता</string>
+    <string name="toob_blocked_body">देखना जारी रखने के लिए कृपया TOOB अपडेट करें।</string>
+    <string name="toob_blocked_exit">बाहर निकलें</string>
+</resources>

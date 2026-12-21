@@ -1,0 +1,101 @@
+package watch.toob.youtubeapi.auth.V1;
+
+import watch.toob.sharedutils.mylogger.Log;
+import watch.toob.youtubeapi.app.AppService;
+import watch.toob.googlecommon.common.models.auth.AccessToken;
+import watch.toob.googlecommon.common.models.auth.UserCode;
+import watch.toob.googlecommon.common.models.auth.info.AccountInt;
+import watch.toob.googlecommon.common.models.auth.info.AccountsList;
+import watch.toob.googlecommon.common.helpers.RetrofitHelper;
+import okhttp3.RequestBody;
+import retrofit2.Call;
+
+import java.util.List;
+
+public class AuthService {
+    private static final String TAG = AuthService.class.getSimpleName();
+    private static AuthService sInstance;
+    private final AuthApi mAuthApi;
+    private static final int REFRESH_TOKEN_ATTEMPTS = 20;
+    private static final long REFRESH_TOKEN_ATTEMPT_INTERVAL_MS = 3_000;
+    private final AppService mAppService;
+
+    private AuthService() {
+        mAuthApi = RetrofitHelper.create(AuthApi.class);
+        mAppService = AppService.instance();
+    }
+
+    public static AuthService instance() {
+        if (sInstance == null) {
+            sInstance = new AuthService();
+        }
+
+        return sInstance;
+    }
+
+    public UserCode getUserCode() {
+        Call<UserCode> wrapper = mAuthApi.getUserCode(
+                mAppService.getClientId(),
+                AuthApiHelper.getAppScope());
+        return RetrofitHelper.get(wrapper);
+    }
+
+    public AccessToken getAccessToken(String deviceCode) {
+        Call<AccessToken> wrapper = mAuthApi.getAccessToken(
+                deviceCode,
+                mAppService.getClientId(),
+                mAppService.getClientSecret(),
+                AuthApiHelper.getAccessGrantType());
+        return RetrofitHelper.get(wrapper);
+    }
+
+    public AccessToken updateAccessToken(String refreshToken) {
+        Call<AccessToken> wrapper = mAuthApi.updateAccessToken(
+                refreshToken,
+                mAppService.getClientId(),
+                mAppService.getClientSecret(),
+                AuthApiHelper.getRefreshGrantType());
+        return RetrofitHelper.get(wrapper);
+    }
+
+    public AccessToken getAccessTokenRaw(String rawAuthData) {
+        Call<AccessToken> wrapper = mAuthApi.updateAccessToken(
+                RequestBody.create(null, rawAuthData.getBytes()));
+        return RetrofitHelper.get(wrapper);
+    }
+
+    public AccessToken getRefreshTokenWait(String deviceCode) throws InterruptedException {
+        AccessToken tokenResult = null;
+
+        for (int i = 0; i < REFRESH_TOKEN_ATTEMPTS; i++) {
+            Thread.sleep(REFRESH_TOKEN_ATTEMPT_INTERVAL_MS);
+
+            tokenResult = getAccessToken(deviceCode);
+
+            if (tokenResult != null && tokenResult.getRefreshToken() != null) {
+                break;
+            }
+        }
+
+        if (tokenResult != null && tokenResult.getRefreshToken() != null) {
+            return tokenResult;
+        } else {
+            String msg = String.format("Error. Refresh token is empty!\nDebug data: device code: %s, client id: %s, client secret: %s\nError msg: %s",
+                    deviceCode,
+                    mAppService.getClientId(),
+                    mAppService.getClientSecret(),
+                    tokenResult != null ? tokenResult.getError() : "");
+
+            Log.e(TAG, msg);
+            throw new IllegalStateException(msg);
+        }
+    }
+
+    public List<AccountInt> getAccounts(String authorization) {
+        Call<AccountsList> wrapper = mAuthApi.getAccountsList(AuthApiHelper.getAccountsListQuery(), authorization);
+
+        AccountsList accountsList = RetrofitHelper.get(wrapper);
+
+        return accountsList != null ? accountsList.getAccounts() : null;
+    }
+}

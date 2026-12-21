@@ -1,0 +1,6 @@
+.gradle/
+.kotlin/
+build/
+shared/build/
+app/TOOB.xcodeproj/
+app/build/

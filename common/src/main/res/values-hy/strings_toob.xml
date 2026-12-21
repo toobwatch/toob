@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Ձայնային ուղի՝ սովորած նախապատվություններ</string>
+    <string name="toob_audio_learned_none">Դեռ ոչինչ չի սովորվել. յուրաքանչյուր տեսանյութ սկսվում է բնօրինակ ձայնով</string>
+    <string name="toob_audio_learned_original">բնօրինակ ձայն</string>
+    <string name="toob_audio_learned_dub">%1$s ձայնագրում</string>
+    <string name="toob_audio_learned_reset">Մոռանալ սովորածը</string>
+    <string name="toob_audio_learned_reset_done">Ձայնային ուղու նախապատվությունները վերականգնվեցին</string>
+    <string name="toob_licenses">Բաց կոդով լիցենզիաներ</string>
+    <string name="toob_licenses_intro">TOOB-ը օգտագործում է ստորև նշված բաց կոդով ծրագրերը, այդ թվում՝ yuliskov-ի կոդը։ Շնորհակալություն բոլոր մասնակիցներին։</string>
+    <string name="toob_feedback">Ուղարկել կարծիք</string>
+    <string name="toob_feedback_scan">Սկանավորիր կոդը հեռախոսովդ</string>
+    <string name="toob_send_stats">Ուղարկել անանուն օգտագործման տվյալներ</string>
+    <string name="toob_send_crashes">Ուղարկել խափանումների հաշվետվություններ</string>
+    <string name="toob_blocked_title">Այս տարբերակն այլևս չի աշխատում</string>
+    <string name="toob_blocked_body">Թարմացրու TOOB-ը՝ դիտումը շարունակելու համար։</string>
+    <string name="toob_blocked_exit">Դուրս գալ</string>
+</resources>

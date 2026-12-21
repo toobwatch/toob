@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">مسیر صدا: ترجیحات یادگرفته‌شده</string>
+    <string name="toob_audio_learned_none">هنوز چیزی یاد گرفته نشده: هر ویدیو با صدای اصلی شروع می‌شود</string>
+    <string name="toob_audio_learned_original">صدای اصلی</string>
+    <string name="toob_audio_learned_dub">دوبله %1$s</string>
+    <string name="toob_audio_learned_reset">فراموش کردن یادگرفته‌ها</string>
+    <string name="toob_audio_learned_reset_done">ترجیحات مسیر صدا بازنشانی شد</string>
+    <string name="toob_licenses">مجوزهای متن‌باز</string>
+    <string name="toob_licenses_intro">TOOB از نرم‌افزارهای متن‌باز زیر استفاده می‌کند، از جمله کدی از yuliskov. از همهٔ همکاران سپاسگزاریم!</string>
+    <string name="toob_feedback">ارسال بازخورد</string>
+    <string name="toob_feedback_scan">کد را با گوشی‌ات اسکن کن</string>
+    <string name="toob_send_stats">ارسال آمار استفادهٔ ناشناس</string>
+    <string name="toob_send_crashes">ارسال گزارش خطا</string>
+    <string name="toob_blocked_title">این نسخه دیگر کار نمی‌کند</string>
+    <string name="toob_blocked_body">برای ادامهٔ تماشا، TOOB را به‌روزرسانی کن.</string>
+    <string name="toob_blocked_exit">خروج</string>
+</resources>

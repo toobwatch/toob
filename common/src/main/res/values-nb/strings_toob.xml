@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Lydspor: lærte preferanser</string>
+    <string name="toob_audio_learned_none">Ingenting lært ennå: Hver video starter med originallyden</string>
+    <string name="toob_audio_learned_original">originallyd</string>
+    <string name="toob_audio_learned_dub">%1$s-dubbing</string>
+    <string name="toob_audio_learned_reset">Glem det som er lært</string>
+    <string name="toob_audio_learned_reset_done">Preferanser for lydspor tilbakestilt</string>
+    <string name="toob_licenses">Åpen kildekode-lisenser</string>
+    <string name="toob_licenses_intro">TOOB bruker programvaren med åpen kildekode nedenfor, blant annet kode fra yuliskov. Takk til alle som har bidratt!</string>
+    <string name="toob_feedback">Send tilbakemelding</string>
+    <string name="toob_feedback_scan">Skann koden med telefonen</string>
+    <string name="toob_send_stats">Send anonym bruksstatistikk</string>
+    <string name="toob_send_crashes">Send krasjrapporter</string>
+    <string name="toob_blocked_title">Denne versjonen virker ikke lenger</string>
+    <string name="toob_blocked_body">Oppdater TOOB for å fortsette å se.</string>
+    <string name="toob_blocked_exit">Avslutt</string>
+</resources>

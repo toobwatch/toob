@@ -1,0 +1,144 @@
+package watch.toob.common.exoplayer.errors;
+
+import androidx.annotation.Nullable;
+import com.google.android.exoplayer2.ExoPlaybackException;
+import com.google.android.exoplayer2.mediacodec.MediaCodecRenderer.DecoderInitializationException;
+import com.google.android.exoplayer2.source.DefaultMediaSourceEventListener;
+import com.google.android.exoplayer2.source.MediaSource.MediaPeriodId;
+import com.google.android.exoplayer2.source.chunk.Chunk;
+import com.google.android.exoplayer2.source.chunk.ContainerMediaChunk;
+import com.google.android.exoplayer2.upstream.HttpDataSource.InvalidResponseCodeException;
+import com.google.android.exoplayer2.util.MimeTypes;
+import watch.toob.sharedutils.helpers.Helpers;
+import watch.toob.sharedutils.mylogger.Log;
+import watch.toob.common.exoplayer.selector.TrackSelectorManager;
+import watch.toob.common.exoplayer.selector.track.MediaTrack;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Set;
+
+public class TrackErrorFixer extends DefaultMediaSourceEventListener {
+    private static final int BLACKLIST_CHECK_MS = 1_000;
+    private static final int BLACKLIST_CLEAR_MS = 10_000;
+    private static final String TAG = TrackErrorFixer.class.getSimpleName();
+    private final TrackSelectorManager mTrackSelectorManager;
+    private long mSelectionTimeMs;
+    private final Map<MediaTrack, Long> mBlacklistedTracks = new HashMap<>();
+    private InvalidResponseCodeException mLastEx;
+
+    public TrackErrorFixer(TrackSelectorManager trackSelectorManager) {
+        mTrackSelectorManager = trackSelectorManager;
+    }
+
+    public boolean fixError(Exception e) {
+        if (!(e instanceof InvalidResponseCodeException)) {
+            return false;
+        }
+
+        InvalidResponseCodeException ex = (InvalidResponseCodeException) e;
+
+        if (ex.responseCode != 404 && ex.responseCode != 503 && ex.responseCode != 500) {
+            return false;
+        }
+
+        if (System.currentTimeMillis() - mSelectionTimeMs < BLACKLIST_CHECK_MS) {
+            return false;
+        }
+
+        mLastEx = ex;
+
+        return selectDifferentCodec(isAudio(mLastEx));
+    }
+
+    private boolean selectDifferentCodec(boolean isAudio) {
+        if (System.currentTimeMillis() - mSelectionTimeMs < BLACKLIST_CLEAR_MS) {
+            return false;
+        }
+
+        Set<MediaTrack> tracks = isAudio ? mTrackSelectorManager.getAudioTracks() : mTrackSelectorManager.getVideoTracks();
+
+        if (tracks == null) {
+            return false;
+        }
+
+        MediaTrack currentTrack = null;
+
+        for (MediaTrack track : tracks) {
+            if (track.isSelected) {
+                currentTrack = track;
+                break;
+            }
+        }
+
+        if (currentTrack == null || currentTrack.format == null || currentTrack.format.codecs == null) {
+            return false;
+        }
+
+        String currentCodec = currentTrack.format.codecs;
+        int width = currentTrack.format.width;
+
+        MediaTrack nextTrack = null;
+
+        for (MediaTrack track : tracks) {
+            if (track.format == null) {
+                continue;
+            }
+
+            if (!currentCodec.equals(track.format.codecs) && track.format.width <= width) {
+                nextTrack = track;
+                break;
+            }
+        }
+
+        if (nextTrack != null) {
+            mTrackSelectorManager.selectTrack(nextTrack);
+            mSelectionTimeMs = System.currentTimeMillis();
+            return true;
+        }
+
+        return false;
+    }
+
+    private boolean isAudio(InvalidResponseCodeException ex) {
+        String url = ex.dataSpec.uri.toString();
+
+        return url.contains("mime/audio");
+    }
+
+    private boolean isBlacklisted(MediaTrack track) {
+        for (Entry<MediaTrack, Long> entry : mBlacklistedTracks.entrySet()) {
+            if (track == entry.getKey() && System.currentTimeMillis() - entry.getValue() < BLACKLIST_CLEAR_MS) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void addToBlacklist(MediaTrack track) {
+        mBlacklistedTracks.put(track, System.currentTimeMillis());
+    }
+
+    public void fixEmptyChunk(Chunk chunk) {
+        if (chunk instanceof ContainerMediaChunk) {
+            long nextLoadPosition = (Long) Helpers.getField(chunk, "nextLoadPosition");
+            if (nextLoadPosition == 0) {
+                Log.e(TAG, "Stream position behind the timeline. Waiting for new data...");
+                try {
+                    Thread.sleep(10_000);
+                } catch (InterruptedException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+    }
+
+    @Override
+    public void onLoadError(int windowIndex, @Nullable MediaPeriodId mediaPeriodId, LoadEventInfo loadEventInfo,
+                            MediaLoadData mediaLoadData, IOException error, boolean wasCanceled) {
+        fixError(error);
+    }
+}

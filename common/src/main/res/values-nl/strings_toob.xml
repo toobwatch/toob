@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Audiospoor: geleerde voorkeuren</string>
+    <string name="toob_audio_learned_none">Nog niets geleerd: elke video begint met het originele geluid</string>
+    <string name="toob_audio_learned_original">origineel geluid</string>
+    <string name="toob_audio_learned_dub">%1$s nasynchronisatie</string>
+    <string name="toob_audio_learned_reset">Geleerde voorkeuren wissen</string>
+    <string name="toob_audio_learned_reset_done">Voorkeuren voor audiospoor gereset</string>
+    <string name="toob_licenses">Open-sourcelicenties</string>
+    <string name="toob_licenses_intro">TOOB gebruikt de open-sourcesoftware hieronder, waaronder code van yuliskov. Bedankt aan iedereen die eraan heeft bijgedragen!</string>
+    <string name="toob_feedback">Feedback sturen</string>
+    <string name="toob_feedback_scan">Scan de code met je telefoon</string>
+    <string name="toob_send_stats">Anonieme gebruiksgegevens sturen</string>
+    <string name="toob_send_crashes">Crashrapporten sturen</string>
+    <string name="toob_blocked_title">Deze versie werkt niet meer</string>
+    <string name="toob_blocked_body">Werk TOOB bij om te blijven kijken.</string>
+    <string name="toob_blocked_exit">Afsluiten</string>
+</resources>

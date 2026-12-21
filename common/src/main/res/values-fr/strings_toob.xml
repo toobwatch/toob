@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Piste audio : préférences apprises</string>
+    <string name="toob_audio_learned_none">Rien d\'appris pour l\'instant : chaque vidéo démarre avec le son d\'origine</string>
+    <string name="toob_audio_learned_original">son d\'origine</string>
+    <string name="toob_audio_learned_dub">Doublage %1$s</string>
+    <string name="toob_audio_learned_reset">Oublier ce qui a été appris</string>
+    <string name="toob_audio_learned_reset_done">Préférences de piste audio réinitialisées</string>
+    <string name="toob_licenses">Licences open source</string>
+    <string name="toob_licenses_intro">TOOB utilise les logiciels open source ci-dessous, dont du code de yuliskov. Merci à toutes les personnes impliquées !</string>
+    <string name="toob_feedback">Envoyer un avis</string>
+    <string name="toob_feedback_scan">Scanne le code avec ton téléphone</string>
+    <string name="toob_send_stats">Envoyer des statistiques d\'usage anonymes</string>
+    <string name="toob_send_crashes">Envoyer les rapports de plantage</string>
+    <string name="toob_blocked_title">Cette version ne fonctionne plus</string>
+    <string name="toob_blocked_body">Mets TOOB à jour pour continuer à regarder.</string>
+    <string name="toob_blocked_exit">Quitter</string>
+</resources>

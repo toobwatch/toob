@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">แทร็กเสียง: ค่าที่เรียนรู้</string>
+    <string name="toob_audio_learned_none">ยังไม่มีค่าที่เรียนรู้: ทุกวิดีโอจะเริ่มด้วยเสียงต้นฉบับ</string>
+    <string name="toob_audio_learned_original">เสียงต้นฉบับ</string>
+    <string name="toob_audio_learned_dub">พากย์ %1$s</string>
+    <string name="toob_audio_learned_reset">ลืมสิ่งที่เรียนรู้</string>
+    <string name="toob_audio_learned_reset_done">รีเซ็ตค่าแทร็กเสียงแล้ว</string>
+    <string name="toob_licenses">สัญญาอนุญาตโอเพนซอร์ส</string>
+    <string name="toob_licenses_intro">TOOB ใช้ซอฟต์แวร์โอเพนซอร์สด้านล่าง รวมถึงโค้ดจาก yuliskov ขอบคุณทุกคนที่มีส่วนร่วม!</string>
+    <string name="toob_feedback">ส่งความคิดเห็น</string>
+    <string name="toob_feedback_scan">สแกนโค้ดด้วยโทรศัพท์ของคุณ</string>
+    <string name="toob_send_stats">ส่งสถิติการใช้งานแบบไม่ระบุตัวตน</string>
+    <string name="toob_send_crashes">ส่งรายงานข้อขัดข้อง</string>
+    <string name="toob_blocked_title">เวอร์ชันนี้ใช้งานไม่ได้แล้ว</string>
+    <string name="toob_blocked_body">โปรดอัปเดต TOOB เพื่อดูต่อ</string>
+    <string name="toob_blocked_exit">ออก</string>
+</resources>

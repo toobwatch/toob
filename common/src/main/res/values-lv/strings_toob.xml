@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Audio celiņš: apgūtie iestatījumi</string>
+    <string name="toob_audio_learned_none">Vēl nekas nav apgūts: katrs video sākas ar oriģinālo skaņu</string>
+    <string name="toob_audio_learned_original">oriģinālā skaņa</string>
+    <string name="toob_audio_learned_dub">Dublējums: %1$s</string>
+    <string name="toob_audio_learned_reset">Aizmirst apgūto</string>
+    <string name="toob_audio_learned_reset_done">Audio celiņa iestatījumi atiestatīti</string>
+    <string name="toob_licenses">Atvērtā koda licences</string>
+    <string name="toob_licenses_intro">TOOB izmanto tālāk norādīto atvērtā koda programmatūru, tostarp yuliskov kodu. Paldies visiem, kas piedalījās!</string>
+    <string name="toob_feedback">Sūtīt atsauksmi</string>
+    <string name="toob_feedback_scan">Noskenē kodu ar tālruni</string>
+    <string name="toob_send_stats">Sūtīt anonīmus lietošanas datus</string>
+    <string name="toob_send_crashes">Sūtīt avāriju pārskatus</string>
+    <string name="toob_blocked_title">Šī versija vairs nedarbojas</string>
+    <string name="toob_blocked_body">Atjaunini TOOB, lai varētu skatīties tālāk.</string>
+    <string name="toob_blocked_exit">Iziet</string>
+</resources>

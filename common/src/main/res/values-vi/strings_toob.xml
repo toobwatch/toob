@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Bản âm thanh: lựa chọn đã học</string>
+    <string name="toob_audio_learned_none">Chưa học được gì: mọi video đều bắt đầu bằng âm thanh gốc</string>
+    <string name="toob_audio_learned_original">âm thanh gốc</string>
+    <string name="toob_audio_learned_dub">Lồng tiếng %1$s</string>
+    <string name="toob_audio_learned_reset">Quên những gì đã học</string>
+    <string name="toob_audio_learned_reset_done">Đã đặt lại lựa chọn bản âm thanh</string>
+    <string name="toob_licenses">Giấy phép nguồn mở</string>
+    <string name="toob_licenses_intro">TOOB dùng các phần mềm nguồn mở bên dưới, trong đó có mã của yuliskov. Cảm ơn tất cả những người đã đóng góp!</string>
+    <string name="toob_feedback">Gửi phản hồi</string>
+    <string name="toob_feedback_scan">Quét mã bằng điện thoại của bạn</string>
+    <string name="toob_send_stats">Gửi số liệu sử dụng ẩn danh</string>
+    <string name="toob_send_crashes">Gửi báo cáo sự cố</string>
+    <string name="toob_blocked_title">Phiên bản này không còn hoạt động</string>
+    <string name="toob_blocked_body">Hãy cập nhật TOOB để tiếp tục xem.</string>
+    <string name="toob_blocked_exit">Thoát</string>
+</resources>

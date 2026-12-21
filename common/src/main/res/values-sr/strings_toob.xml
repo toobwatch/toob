@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Звучна нумера: научене поставке</string>
+    <string name="toob_audio_learned_none">Још ништа није научено: сваки видео почиње оригиналним звуком</string>
+    <string name="toob_audio_learned_original">оригинални звук</string>
+    <string name="toob_audio_learned_dub">Синхронизација: %1$s</string>
+    <string name="toob_audio_learned_reset">Заборави научено</string>
+    <string name="toob_audio_learned_reset_done">Поставке звучне нумере су враћене</string>
+    <string name="toob_licenses">Лиценце отвореног кода</string>
+    <string name="toob_licenses_intro">TOOB користи доле наведени софтвер отвореног кода, укључујући код аутора yuliskov. Хвала свима који су учествовали!</string>
+    <string name="toob_feedback">Пошаљи повратне информације</string>
+    <string name="toob_feedback_scan">Скенирајте код телефоном</string>
+    <string name="toob_send_stats">Шаљи анонимне податке о коришћењу</string>
+    <string name="toob_send_crashes">Шаљи извештаје о падовима</string>
+    <string name="toob_blocked_title">Ова верзија више не ради</string>
+    <string name="toob_blocked_body">Ажурирајте TOOB да бисте наставили да гледате.</string>
+    <string name="toob_blocked_exit">Изађи</string>
+</resources>

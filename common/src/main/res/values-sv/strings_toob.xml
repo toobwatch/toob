@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Ljudspår: inlärda val</string>
+    <string name="toob_audio_learned_none">Inget inlärt ännu: varje video startar med originalljudet</string>
+    <string name="toob_audio_learned_original">originalljud</string>
+    <string name="toob_audio_learned_dub">%1$s-dubbning</string>
+    <string name="toob_audio_learned_reset">Glöm det inlärda</string>
+    <string name="toob_audio_learned_reset_done">Val för ljudspår återställda</string>
+    <string name="toob_licenses">Licenser för öppen källkod</string>
+    <string name="toob_licenses_intro">TOOB använder programvaran med öppen källkod nedan, bland annat kod från yuliskov. Tack till alla som har bidragit!</string>
+    <string name="toob_feedback">Skicka feedback</string>
+    <string name="toob_feedback_scan">Skanna koden med mobilen</string>
+    <string name="toob_send_stats">Skicka anonym användningsstatistik</string>
+    <string name="toob_send_crashes">Skicka kraschrapporter</string>
+    <string name="toob_blocked_title">Den här versionen fungerar inte längre</string>
+    <string name="toob_blocked_body">Uppdatera TOOB för att fortsätta titta.</string>
+    <string name="toob_blocked_exit">Avsluta</string>
+</resources>

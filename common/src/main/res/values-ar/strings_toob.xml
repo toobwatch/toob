@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">المسار الصوتي: التفضيلات المتعلمة</string>
+    <string name="toob_audio_learned_none">لم يتم تعلم شيء بعد: يبدأ كل فيديو بصوته الأصلي</string>
+    <string name="toob_audio_learned_original">الصوت الأصلي</string>
+    <string name="toob_audio_learned_dub">دبلجة %1$s</string>
+    <string name="toob_audio_learned_reset">نسيان ما تم تعلمه</string>
+    <string name="toob_audio_learned_reset_done">تمت إعادة ضبط تفضيلات المسار الصوتي</string>
+    <string name="toob_licenses">تراخيص المصدر المفتوح</string>
+    <string name="toob_licenses_intro">يستخدم TOOB البرامج مفتوحة المصدر أدناه، بما فيها شيفرة من yuliskov. شكرًا لكل من ساهم!</string>
+    <string name="toob_feedback">إرسال ملاحظات</string>
+    <string name="toob_feedback_scan">امسح الرمز بهاتفك</string>
+    <string name="toob_send_stats">إرسال أرقام استخدام مجهولة</string>
+    <string name="toob_send_crashes">إرسال تقارير الأعطال</string>
+    <string name="toob_blocked_title">هذا الإصدار لم يعد يعمل</string>
+    <string name="toob_blocked_body">يرجى تحديث TOOB لمواصلة المشاهدة.</string>
+    <string name="toob_blocked_exit">خروج</string>
+</resources>

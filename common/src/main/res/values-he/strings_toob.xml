@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">רצועת שמע: העדפות שנלמדו</string>
+    <string name="toob_audio_learned_none">עדיין לא נלמד דבר: כל סרטון מתחיל עם השמע המקורי</string>
+    <string name="toob_audio_learned_original">שמע מקורי</string>
+    <string name="toob_audio_learned_dub">דיבוב %1$s</string>
+    <string name="toob_audio_learned_reset">שכח את מה שנלמד</string>
+    <string name="toob_audio_learned_reset_done">העדפות רצועת השמע אופסו</string>
+    <string name="toob_licenses">רישיונות קוד פתוח</string>
+    <string name="toob_licenses_intro">TOOB משתמש בתוכנות הקוד הפתוח שלמטה, כולל קוד של yuliskov. תודה לכל המשתתפים!</string>
+    <string name="toob_feedback">שליחת משוב</string>
+    <string name="toob_feedback_scan">סרוק את הקוד עם הטלפון</string>
+    <string name="toob_send_stats">שלח נתוני שימוש אנונימיים</string>
+    <string name="toob_send_crashes">שלח דוחות קריסה</string>
+    <string name="toob_blocked_title">הגרסה הזו כבר לא פועלת</string>
+    <string name="toob_blocked_body">עדכן את TOOB כדי להמשיך לצפות.</string>
+    <string name="toob_blocked_exit">יציאה</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Гукавая дарожка: вывучаныя налады</string>
+    <string name="toob_audio_learned_none">Пакуль нічога не вывучана: кожнае відэа пачынаецца з арыгінальнага гуку</string>
+    <string name="toob_audio_learned_original">арыгінальны гук</string>
+    <string name="toob_audio_learned_dub">Дубляж: %1$s</string>
+    <string name="toob_audio_learned_reset">Забыць вывучанае</string>
+    <string name="toob_audio_learned_reset_done">Налады гукавой дарожкі скінуты</string>
+    <string name="toob_licenses">Ліцэнзіі з адкрытым кодам</string>
+    <string name="toob_licenses_intro">TOOB выкарыстоўвае праграмнае забеспячэнне з адкрытым кодам, у тым ліку код ад yuliskov. Дзякуй усім удзельнікам!</string>
+    <string name="toob_feedback">Даслаць водгук</string>
+    <string name="toob_feedback_scan">Адсканіруй код тэлефонам</string>
+    <string name="toob_send_stats">Адпраўляць ананімную статыстыку</string>
+    <string name="toob_send_crashes">Адпраўляць справаздачы пра збоі</string>
+    <string name="toob_blocked_title">Гэта версія больш не працуе</string>
+    <string name="toob_blocked_body">Абнові TOOB, каб працягнуць прагляд.</string>
+    <string name="toob_blocked_exit">Выйсці</string>
+</resources>

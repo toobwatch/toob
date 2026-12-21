@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Trek audio: pilihan yang dipelajari</string>
+    <string name="toob_audio_learned_none">Belum ada yang dipelajari: setiap video bermula dengan bunyi asal</string>
+    <string name="toob_audio_learned_original">bunyi asal</string>
+    <string name="toob_audio_learned_dub">Alih suara %1$s</string>
+    <string name="toob_audio_learned_reset">Lupakan yang dipelajari</string>
+    <string name="toob_audio_learned_reset_done">Pilihan trek audio ditetapkan semula</string>
+    <string name="toob_licenses">Lesen sumber terbuka</string>
+    <string name="toob_licenses_intro">TOOB menggunakan perisian sumber terbuka di bawah, termasuk kod daripada yuliskov. Terima kasih kepada semua yang terlibat!</string>
+    <string name="toob_feedback">Hantar maklum balas</string>
+    <string name="toob_feedback_scan">Imbas kod dengan telefon anda</string>
+    <string name="toob_send_stats">Hantar angka penggunaan tanpa nama</string>
+    <string name="toob_send_crashes">Hantar laporan ranap</string>
+    <string name="toob_blocked_title">Versi ini tidak lagi berfungsi</string>
+    <string name="toob_blocked_body">Sila kemas kini TOOB untuk terus menonton.</string>
+    <string name="toob_blocked_exit">Keluar</string>
+</resources>

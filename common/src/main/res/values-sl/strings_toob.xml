@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Zvočna sled: naučene nastavitve</string>
+    <string name="toob_audio_learned_none">Še nič ni naučenega: vsak videoposnetek se začne z izvirnim zvokom</string>
+    <string name="toob_audio_learned_original">izvirni zvok</string>
+    <string name="toob_audio_learned_dub">Sinhronizacija: %1$s</string>
+    <string name="toob_audio_learned_reset">Pozabi naučeno</string>
+    <string name="toob_audio_learned_reset_done">Nastavitve zvočne sledi so ponastavljene</string>
+    <string name="toob_licenses">Licence odprte kode</string>
+    <string name="toob_licenses_intro">TOOB uporablja spodnjo programsko opremo z odprto kodo, vključno s kodo avtorja yuliskov. Hvala vsem, ki so sodelovali!</string>
+    <string name="toob_feedback">Pošlji povratne informacije</string>
+    <string name="toob_feedback_scan">Skeniraj kodo s telefonom</string>
+    <string name="toob_send_stats">Pošiljaj anonimne podatke o uporabi</string>
+    <string name="toob_send_crashes">Pošiljaj poročila o zrušitvah</string>
+    <string name="toob_blocked_title">Ta različica ne deluje več</string>
+    <string name="toob_blocked_body">Posodobi TOOB, da boš lahko gledal naprej.</string>
+    <string name="toob_blocked_exit">Izhod</string>
+</resources>

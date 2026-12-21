@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">오디오 트랙: 학습된 선호도</string>
+    <string name="toob_audio_learned_none">아직 학습한 내용이 없어요. 모든 영상이 원음으로 시작해요</string>
+    <string name="toob_audio_learned_original">원음</string>
+    <string name="toob_audio_learned_dub">%1$s 더빙</string>
+    <string name="toob_audio_learned_reset">학습 내용 지우기</string>
+    <string name="toob_audio_learned_reset_done">오디오 트랙 선호도를 초기화했어요</string>
+    <string name="toob_licenses">오픈소스 라이선스</string>
+    <string name="toob_licenses_intro">TOOB는 yuliskov의 코드를 포함해 아래의 오픈소스 소프트웨어를 사용해요. 참여해 주신 모든 분께 감사드려요!</string>
+    <string name="toob_feedback">의견 보내기</string>
+    <string name="toob_feedback_scan">휴대폰으로 코드를 스캔하세요</string>
+    <string name="toob_send_stats">익명 사용 통계 보내기</string>
+    <string name="toob_send_crashes">오류 보고서 보내기</string>
+    <string name="toob_blocked_title">이 버전은 더 이상 작동하지 않아요</string>
+    <string name="toob_blocked_body">계속 시청하려면 TOOB를 업데이트하세요.</string>
+    <string name="toob_blocked_exit">종료</string>
+</resources>

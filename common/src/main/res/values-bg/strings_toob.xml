@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Аудиопътека: научени предпочитания</string>
+    <string name="toob_audio_learned_none">Още нищо не е научено: всяко видео започва с оригиналния звук</string>
+    <string name="toob_audio_learned_original">оригинален звук</string>
+    <string name="toob_audio_learned_dub">Дублаж: %1$s</string>
+    <string name="toob_audio_learned_reset">Забрави наученото</string>
+    <string name="toob_audio_learned_reset_done">Предпочитанията за аудиопътека са нулирани</string>
+    <string name="toob_licenses">Лицензи с отворен код</string>
+    <string name="toob_licenses_intro">TOOB използва софтуера с отворен код по-долу, включително код от yuliskov. Благодарим на всички участници!</string>
+    <string name="toob_feedback">Изпрати обратна връзка</string>
+    <string name="toob_feedback_scan">Сканирай кода с телефона си</string>
+    <string name="toob_send_stats">Изпращай анонимна статистика за използване</string>
+    <string name="toob_send_crashes">Изпращай отчети за сривове</string>
+    <string name="toob_blocked_title">Тази версия вече не работи</string>
+    <string name="toob_blocked_body">Моля, обнови TOOB, за да продължиш да гледаш.</string>
+    <string name="toob_blocked_exit">Изход</string>
+</resources>

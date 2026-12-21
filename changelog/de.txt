@@ -1,0 +1,3 @@
+- Erste öffentliche Version von TOOB.
+- Für Fire TV, Android TV, Google TV, Android-Handys und -Tablets und iPhone.
+- Keine Werbung, SponsorBlock eingebaut, Updates direkt in der App.

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Sound track: learned preferences</string>
+    <string name="toob_audio_learned_none">Nothing learned yet: every video starts with its original sound</string>
+    <string name="toob_audio_learned_original">original sound</string>
+    <string name="toob_audio_learned_dub">%1$s dub</string>
+    <string name="toob_audio_learned_reset">Forget what was learned</string>
+    <string name="toob_audio_learned_reset_done">Sound track preferences reset</string>
+    <string name="toob_licenses">Open source licenses</string>
+    <string name="toob_licenses_intro">TOOB uses the open source software below, including code by yuliskov. Thank you to everyone involved!</string>
+    <string name="toob_feedback">Send feedback</string>
+    <string name="toob_feedback_scan">Scan the code with your phone</string>
+    <string name="toob_send_stats">Send anonymous usage numbers</string>
+    <string name="toob_send_crashes">Send crash reports</string>
+    <string name="toob_blocked_title">This version no longer works</string>
+    <string name="toob_blocked_body">Please update TOOB to keep watching.</string>
+    <string name="toob_blocked_exit">Exit</string>
+</resources>

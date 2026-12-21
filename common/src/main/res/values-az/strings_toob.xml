@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Səs yolu: öyrənilmiş seçimlər</string>
+    <string name="toob_audio_learned_none">Hələ heç nə öyrənilməyib: hər video orijinal səslə başlayır</string>
+    <string name="toob_audio_learned_original">orijinal səs</string>
+    <string name="toob_audio_learned_dub">%1$s dublyajı</string>
+    <string name="toob_audio_learned_reset">Öyrənilənləri unut</string>
+    <string name="toob_audio_learned_reset_done">Səs yolu seçimləri sıfırlandı</string>
+    <string name="toob_licenses">Açıq mənbə lisenziyaları</string>
+    <string name="toob_licenses_intro">TOOB aşağıdakı açıq mənbəli proqramlardan, o cümlədən yuliskov-un koddan istifadə edir. Bütün iştirakçılara təşəkkür edirik!</string>
+    <string name="toob_feedback">Rəy göndər</string>
+    <string name="toob_feedback_scan">Kodu telefonunla skan et</string>
+    <string name="toob_send_stats">Anonim istifadə rəqəmlərini göndər</string>
+    <string name="toob_send_crashes">Qəza hesabatlarını göndər</string>
+    <string name="toob_blocked_title">Bu versiya artıq işləmir</string>
+    <string name="toob_blocked_body">Baxmağa davam etmək üçün TOOB-u yenilə.</string>
+    <string name="toob_blocked_exit">Çıx</string>
+</resources>

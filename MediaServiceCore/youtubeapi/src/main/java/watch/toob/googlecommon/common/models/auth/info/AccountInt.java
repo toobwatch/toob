@@ -1,0 +1,65 @@
+package watch.toob.googlecommon.common.models.auth.info;
+
+import watch.toob.googlecommon.common.converters.jsonpath.JsonPath;
+import watch.toob.googlecommon.common.models.V2.TextItem;
+import watch.toob.googlecommon.common.models.items.Thumbnail;
+
+import java.util.List;
+
+public class AccountInt {
+    @JsonPath("$.accountName")
+    private TextItem mName;
+
+    @JsonPath("$.accountByline")
+    private TextItem mEmail;
+
+    @JsonPath("$.channelHandle")
+    private TextItem mChannelName;
+
+    @JsonPath("$.accountPhoto.thumbnails[*]")
+    private List<Thumbnail> mAccountThumbnails;
+
+    @JsonPath("$.isSelected")
+    private boolean mIsSelected;
+
+    @JsonPath("$.isDisabled")
+    private boolean mIsDisabled;
+
+    @JsonPath("$.hasChannel")
+    private boolean mHasChannel;
+
+    @JsonPath("$.serviceEndpoint.selectActiveIdentityEndpoint.supportedTokens[*].pageIdToken.pageId")
+    private List<String> mPageIdTokens;
+
+    public String getName() {
+        return mName != null ? mName.toString() : null;
+    }
+
+    public String getEmail() {
+        return mEmail != null ? mEmail.toString() : null;
+    }
+
+    public String getChannelName() {
+        return mChannelName != null ? mChannelName.toString() : null;
+    }
+
+    public List<Thumbnail> getThumbnails() {
+        return mAccountThumbnails;
+    }
+
+    public boolean isSelected() {
+        return mIsSelected;
+    }
+
+    public boolean isDisabled() {
+        return mIsDisabled;
+    }
+
+    public boolean hasChannel() {
+        return mHasChannel;
+    }
+
+    public String getPageIdToken() {
+        return mPageIdTokens != null ? mPageIdTokens.get(0) : null;
+    }
+}

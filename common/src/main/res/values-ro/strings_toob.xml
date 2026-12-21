@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Pistă audio: preferințe învățate</string>
+    <string name="toob_audio_learned_none">Încă nu s-a învățat nimic: fiecare videoclip începe cu sunetul original</string>
+    <string name="toob_audio_learned_original">sunet original</string>
+    <string name="toob_audio_learned_dub">Dublaj %1$s</string>
+    <string name="toob_audio_learned_reset">Uită ce s-a învățat</string>
+    <string name="toob_audio_learned_reset_done">Preferințele pistei audio au fost resetate</string>
+    <string name="toob_licenses">Licențe open source</string>
+    <string name="toob_licenses_intro">TOOB folosește software open source de mai jos, inclusiv cod de la yuliskov. Mulțumim tuturor celor implicați!</string>
+    <string name="toob_feedback">Trimite feedback</string>
+    <string name="toob_feedback_scan">Scanează codul cu telefonul</string>
+    <string name="toob_send_stats">Trimite date anonime de utilizare</string>
+    <string name="toob_send_crashes">Trimite rapoarte de blocare</string>
+    <string name="toob_blocked_title">Această versiune nu mai funcționează</string>
+    <string name="toob_blocked_body">Actualizează TOOB ca să continui să te uiți.</string>
+    <string name="toob_blocked_exit">Ieși</string>
+</resources>

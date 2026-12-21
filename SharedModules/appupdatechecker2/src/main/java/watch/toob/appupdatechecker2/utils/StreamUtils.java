@@ -1,0 +1,25 @@
+package watch.toob.appupdatechecker2.utils;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
+public class StreamUtils {
+    private static final int BUFFER_SIZE = 8192;
+
+    public static String inputStreamToString(InputStream is) throws IOException {
+        if (is == null) {
+            return null;
+        }
+        
+        ByteArrayOutputStream result = new ByteArrayOutputStream();
+        byte[] buffer = new byte[BUFFER_SIZE];
+        int length;
+        
+        while ((length = is.read(buffer)) != -1) {
+            result.write(buffer, 0, length);
+        }
+        
+        return result.toString("UTF-8");
+    }
+}

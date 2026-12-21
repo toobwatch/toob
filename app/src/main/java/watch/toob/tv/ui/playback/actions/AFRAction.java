@@ -1,0 +1,17 @@
+package watch.toob.tv.ui.playback.actions;
+
+import android.content.Context;
+
+import watch.toob.tv.R;
+
+public class AFRAction extends TwoStateAction {
+    public AFRAction(Context context) {
+        super(context, R.id.action_afr, R.drawable.action_afr);
+
+        String label = context.getString(R.string.auto_frame_rate);
+        String[] labels = new String[2];
+        labels[INDEX_OFF] = label;
+        labels[INDEX_ON] = label;
+        setLabels(labels);
+    }
+}

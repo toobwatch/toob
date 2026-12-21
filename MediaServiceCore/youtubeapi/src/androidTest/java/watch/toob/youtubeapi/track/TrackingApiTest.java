@@ -1,0 +1,122 @@
+package watch.toob.youtubeapi.track;
+
+import watch.toob.sharedutils.prefs.GlobalPreferences;
+import watch.toob.youtubeapi.app.AppService;
+import watch.toob.youtubeapi.browse.v1.BrowseService;
+import watch.toob.youtubeapi.browse.v1.models.grid.GridTab;
+import watch.toob.googlecommon.common.helpers.RetrofitHelper;
+import watch.toob.googlecommon.common.helpers.RetrofitOkHttpHelper;
+import watch.toob.googlecommon.common.helpers.tests.TestHelpers;
+import watch.toob.youtubeapi.common.helpers.AppClient;
+import watch.toob.youtubeapi.common.models.V2.TileItem;
+import watch.toob.youtubeapi.common.models.items.ItemWrapper;
+import watch.toob.youtubeapi.track.models.WatchTimeEmptyResult;
+import watch.toob.youtubeapi.videoinfo.V2.VideoInfoService;
+import watch.toob.youtubeapi.videoinfo.models.VideoInfo;
+import org.junit.Before;
+import org.junit.Test;
+import retrofit2.Call;
+import retrofit2.Response;
+
+import java.io.IOException;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import androidx.test.platform.app.InstrumentationRegistry;
+
+public class TrackingApiTest {
+    private AppService mAppService;
+    private TrackingApi mTrackingApi;
+    private VideoInfoService mVideoInfoService;
+    private static String sAuthorization;
+    private BrowseService mBrowseService;
+
+    @Before
+    public void setUp() throws InterruptedException {
+        Thread.sleep(3_000);
+
+        GlobalPreferences.instance(InstrumentationRegistry.getInstrumentation().getContext());
+        mTrackingApi = RetrofitHelper.create(TrackingApi.class);
+        mAppService = AppService.instance();
+        mVideoInfoService = VideoInfoService.instance();
+        if (sAuthorization == null) {
+            sAuthorization = TestHelpers.getAuthorization();
+        }
+        mBrowseService = BrowseService.instance();
+        RetrofitOkHttpHelper.getAuthHeaders().put("Authorization", TestHelpers.getAuthorization());
+    }
+
+    @Test
+    public void testUpdateWatchTime() throws IOException, InterruptedException {
+        String playbackNonce = mAppService.getClientPlaybackNonce();
+        String videoIdSimple = TestHelpers.VIDEO_ID_3;
+
+        Response<WatchTimeEmptyResult> response;
+
+        response = createWatchRecord(videoIdSimple, 300.4f, playbackNonce);
+
+        assertTrue("Create watch record response successful", response.isSuccessful());
+
+        response = updateWatchTime(videoIdSimple, 300.4f, playbackNonce);
+
+        assertTrue("Update watch time response successful", response.isSuccessful());
+
+        Thread.sleep(10_000);
+
+        GridTab history = mBrowseService.getHistory();
+
+        TileItem historyItem = null;
+
+        for (ItemWrapper itemWrapper : history.getItemWrappers()) {
+            if (itemWrapper.getTileItem() != null) {
+                historyItem = itemWrapper.getTileItem();
+                break;
+            }
+        }
+
+        assertEquals("History updated", videoIdSimple, historyItem.getVideoId());
+
+        int percentWatched = historyItem.getPercentWatched();
+
+        assertTrue("Watch time position update successful. Percent watched: " + percentWatched, percentWatched > 0);
+    }
+
+    private Response<WatchTimeEmptyResult> createWatchRecord(String videoId, String playbackNonce) throws IOException {
+        VideoInfo videoInfo = mVideoInfoService.getVideoInfo(AppClient.WEB, videoId, null);
+
+        Call<WatchTimeEmptyResult> wrapper = mTrackingApi.createWatchRecordShort(
+                videoId, playbackNonce, videoInfo.getEventId(), videoInfo.getVisitorMonitoringData(), videoInfo.getOfParam());
+
+        return wrapper.execute();
+    }
+
+    private Response<WatchTimeEmptyResult> createWatchRecord(String videoId, float positionSec, String playbackNonce) throws IOException {
+        VideoInfo videoInfo = mVideoInfoService.getAuthVideoInfo(videoId, null);
+
+        Call<WatchTimeEmptyResult> wrapper = mTrackingApi.createWatchRecord(
+                videoId, Float.parseFloat(videoInfo.getVideoDetails().getLengthSeconds()), positionSec,
+                playbackNonce, videoInfo.getEventId(), videoInfo.getVisitorMonitoringData(), videoInfo.getOfParam());
+
+        return wrapper.execute();
+    }
+
+    private Response<WatchTimeEmptyResult> updateWatchTime(String videoId, float positionSec, String playbackNonce) throws IOException {
+        VideoInfo videoInfo = mVideoInfoService.getAuthVideoInfo(videoId, null);
+
+        Call<WatchTimeEmptyResult> wrapper = mTrackingApi.updateWatchTime(
+                videoId, Float.parseFloat(videoInfo.getVideoDetails().getLengthSeconds()), positionSec,
+                positionSec, positionSec, playbackNonce, videoInfo.getEventId(), videoInfo.getVisitorMonitoringData(), videoInfo.getOfParam());
+
+        return wrapper.execute();
+    }
+
+    private Response<WatchTimeEmptyResult> updateWatchTimeAlt(String videoId, float positionSec, String playbackNonce) throws IOException {
+        VideoInfo videoInfo = mVideoInfoService.getVideoInfo(AppClient.WEB, videoId, null);
+
+        Call<WatchTimeEmptyResult> wrapper = mTrackingApi.updateWatchTimeShort(
+                videoId, positionSec, positionSec, playbackNonce, videoInfo.getEventId(), videoInfo.getVisitorMonitoringData(), videoInfo.getOfParam());
+
+        return wrapper.execute();
+    }
+}

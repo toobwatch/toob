@@ -1,0 +1,53 @@
+name: iPhone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          chmod +x ios/gradlew
+          cd ios/app
+          xcodegen generate
+
+      - name: Build the app
+        run: |
+          cd ios/app
+          xcodebuild -project TOOB.xcodeproj -scheme TOOB -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Pack the IPA
+        run: |
+          VERSION=$(grep -m1 'MARKETING_VERSION' ios/app/project.yml | awk '{print $2}')
+          mkdir -p Payload
+          cp -R ios/app/build/Build/Products/Release-iphoneos/TOOB.app Payload/
+          zip -qry "TOOB_${VERSION}_unsigned.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toob-ios
+          path: TOOB_*_unsigned.ipa
+          retention-days: 14

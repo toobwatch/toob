@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toob_audio_learned_title">Звукова доріжка: вивчені вподобання</string>
+    <string name="toob_audio_learned_none">Поки що нічого не вивчено: кожне відео починається з оригінального звуку</string>
+    <string name="toob_audio_learned_original">оригінальний звук</string>
+    <string name="toob_audio_learned_dub">Дубляж: %1$s</string>
+    <string name="toob_audio_learned_reset">Забути вивчене</string>
+    <string name="toob_audio_learned_reset_done">Вподобання звукової доріжки скинуто</string>
+    <string name="toob_licenses">Ліцензії відкритого коду</string>
+    <string name="toob_licenses_intro">TOOB використовує відкрите програмне забезпечення нижче, зокрема код від yuliskov. Дякуємо всім, хто долучився!</string>
+    <string name="toob_feedback">Надіслати відгук</string>
+    <string name="toob_feedback_scan">Скануй код телефоном</string>
+    <string name="toob_send_stats">Надсилати анонімну статистику використання</string>
+    <string name="toob_send_crashes">Надсилати звіти про збої</string>
+    <string name="toob_blocked_title">Ця версія більше не працює</string>
+    <string name="toob_blocked_body">Онови TOOB, щоб дивитися далі.</string>
+    <string name="toob_blocked_exit">Вийти</string>
+</resources>

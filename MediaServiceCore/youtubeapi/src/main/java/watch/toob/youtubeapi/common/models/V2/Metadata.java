@@ -1,0 +1,54 @@
+package watch.toob.youtubeapi.common.models.V2;
+
+import watch.toob.googlecommon.common.converters.jsonpath.JsonPath;
+import watch.toob.googlecommon.common.helpers.ServiceHelper;
+import watch.toob.googlecommon.common.helpers.YouTubeHelper;
+import watch.toob.googlecommon.common.models.V2.TextItem;
+import watch.toob.sharedutils.helpers.Helpers;
+
+import java.util.List;
+
+public class Metadata {
+    @JsonPath("$.title")
+    private TextItem mTitle;
+    @JsonPath("$.lines[0].lineRenderer.items[*].lineItemRenderer.text")
+    private List<TextItem> mViewsAndDateText1;
+    @JsonPath("$.lines[1].lineRenderer.items[*].lineItemRenderer.text")
+    private List<TextItem> mViewsAndDateText2;
+    @JsonPath("$.lines[*].lineRenderer.items[0].lineItemRenderer.badge.metadataBadgeRenderer.style")
+    private List<String> mBadgeStyles;
+    @JsonPath("$.lines[*].lineRenderer.items[0].lineItemRenderer.badge.metadataBadgeRenderer.label")
+    private List<String> mBadgeLabels;
+
+    public String getTitle() {
+        return mTitle != null ? Helpers.toString(mTitle.getText()) : null;
+    }
+
+    public String getUserName() {
+        return null;
+    }
+
+    public CharSequence getViewCountText() {
+        return YouTubeHelper.createInfo(getViewCountText1(), getViewCountText2());
+    }
+
+    public String getPublishedTime() {
+        return null;
+    }
+
+    public List<String> getBadgeStyles() {
+        return mBadgeStyles;
+    }
+
+    public List<String> getBadgeLabels() {
+        return mBadgeLabels;
+    }
+
+    private CharSequence getViewCountText1() {
+        return mViewsAndDateText1 != null ? ServiceHelper.combineItems(" ", mViewsAndDateText1.toArray(new Object[0])) : null;
+    }
+
+    private CharSequence getViewCountText2() {
+        return mViewsAndDateText2 != null ? ServiceHelper.combineItems(" ", mViewsAndDateText2.toArray(new Object[0])) : null;
+    }
+}
