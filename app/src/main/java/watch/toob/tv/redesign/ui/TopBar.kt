@@ -58,6 +58,7 @@ internal class BarItem(val label: String, val icon: ImageVector?, val gapBefore:
 internal fun TopBar(items: List<BarItem>, selected: Int, focused: Int, solid: Boolean, dim: State<Float>, tipHidden: Boolean = false) {
     val grad = animateFloatAsState(if (solid || focused >= 0) 1f else 0f, tween(450), label = "barGrad")
     val enter = remember { Animatable(0f) }
+    val intro = LocalIntro.current
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(800, easing = Smooth)) }
     Box(
         Modifier
@@ -74,7 +75,7 @@ internal fun TopBar(items: List<BarItem>, selected: Int, focused: Int, solid: Bo
             Modifier.fillMaxSize()
                 .baked(key = "barShade", alpha = { grad.value }) { drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.88f), 1f to Color.Transparent)) }
         )
-        BrandMark(Modifier.padding(start = 44.dp, top = 12.dp))
+        BrandMark(Modifier.padding(start = BrandStart, top = BrandTop).graphicsLayer { alpha = if (intro.done) 1f else 0f })
         BarItems(items, selected, focused, tipHidden)
     }
 }
@@ -133,6 +134,8 @@ private fun BarItems(items: List<BarItem>, selected: Int, focused: Int, tipHidde
     }
 }
 
+internal val BrandStart = 44.dp
+internal val BrandTop = 12.dp
 private val BarStart = 165.dp
 private val BarEnd = 60.dp
 private val BarRowTop = 15.dp

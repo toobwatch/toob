@@ -140,6 +140,14 @@ private fun CinemaContent(services: AppServices, nav: NavState, reload: Int, sig
     fun subOf(tab: Int) = (nav.subs[tab] ?: 0).coerceIn(0, max(0, tabSections[tab].size - 1))
     fun hasChips(tab: Int) = tabSections[tab].size > 1
 
+    val intro = LocalIntro.current
+    if (!intro.done) LaunchedEffect(intro, store, signedIn) {
+        snapshotFlow {
+            val section = tabSections[nav.tab].getOrNull(subOf(nav.tab))
+            section == null || section.requiresSignIn && !signedIn || (store.states[section.id] ?: Load.Loading) !is Load.Loading
+        }.collect { intro.contentReady = it }
+    }
+
     LaunchedEffect(Unit) {
         delay(250)
         runCatching { focus.requestFocus() }
@@ -194,6 +202,7 @@ private fun CinemaContent(services: AppServices, nav: NavState, reload: Int, sig
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         if (childMode) return@LaunchedEffect
+        snapshotFlow { intro.done }.first { it }
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             delay(MESSAGE_DELAY_MS)
             while (true) {

@@ -461,11 +461,11 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
     }
 
     private void appendScreenDimmingCategory(AppDialogPresenter settingsPresenter) {
-        settingsPresenter.appendSingleButton(UiOptionItem.from(getContext().getString(R.string.screen_dimming), optionItem -> {
+        settingsPresenter.appendSingleButton(UiOptionItem.from(getContext().getString(R.string.screensaver), optionItem -> {
             AppDialogPresenter presenter = AppDialogPresenter.instance(getContext());
-            appendScreenDimmingAmountCategory(presenter);
             appendScreenDimmingTimeoutCategory(presenter);
-            presenter.showDialog(getContext().getString(R.string.screen_dimming));
+            appendScreenDimmingAmountCategory(presenter);
+            presenter.showDialog(getContext().getString(R.string.screensaver));
         }));
     }
 
@@ -488,7 +488,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                     activeMode == dimPercents));
         }
 
-        settingsPresenter.appendRadioCategory(getContext().getString(R.string.screen_dimming_amount), options);
+        settingsPresenter.appendRadioCategory(getContext().getString(R.string.screensaver_dimming), options);
     }
 
     @SuppressLint("StringFormatMatches")
@@ -502,7 +502,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 option -> mGeneralData.setScreensaverTimeoutMs(GeneralData.SCREENSAVER_TIMEOUT_NEVER),
                 screensaverTimeoutMs == GeneralData.SCREENSAVER_TIMEOUT_NEVER));
 
-        for (int timeoutSec : new int[] {5, 15, 30}) {
+        for (int timeoutSec : new int[] {30}) {
             int timeoutMs = timeoutSec * 1_000;
             options.add(UiOptionItem.from(
                     getContext().getString(R.string.ui_hide_timeout_sec, timeoutSec),
@@ -510,7 +510,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                     screensaverTimeoutMs == timeoutMs));
         }
 
-        for (int i = 1; i <= 15; i++) {
+        for (int i : new int[] {1, 2, 3, 5, 10, 15, 20, 30, 60}) {
             int timeoutMs = i * 60 * 1_000;
             options.add(UiOptionItem.from(
                     getContext().getString(R.string.screen_dimming_timeout_min, i),
@@ -518,7 +518,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                     screensaverTimeoutMs == timeoutMs));
         }
 
-        settingsPresenter.appendRadioCategory(getContext().getString(R.string.screen_dimming_timeout), options);
+        settingsPresenter.appendRadioCategory(getContext().getString(R.string.screensaver_timout), options);
     }
 
     private void appendHistoryCategory(AppDialogPresenter settingsPresenter) {

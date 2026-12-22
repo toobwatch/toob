@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -189,6 +190,20 @@ private fun ControlsLayer(state: PlayerUiState) {
                 }
         )
         Box(
+            Modifier.align(Alignment.TopStart).size(1400.px, 720.px)
+                .baked(key = "pl.scrimTL") {
+                    withTransform({ scale(1f, size.height / size.width, Offset.Zero) }) {
+                        drawRect(
+                            Brush.radialGradient(
+                                0f to Color(0xC2050508), 0.36f to Color(0xA8050508), 0.64f to Color(0x73050508), 1f to Color(0x00050508),
+                                center = Offset.Zero, radius = size.width,
+                            ),
+                            size = Size(size.width, size.width),
+                        )
+                    }
+                }
+        )
+        Box(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().height(380.px)
                 .baked(key = "pl.scrimB") {
                     drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.44f to Color(0x6B050508), 0.74f to Color(0xCC050508), 1f to Color(0xF2050508)))
@@ -261,7 +276,7 @@ private fun TopBlock(state: PlayerUiState) {
                 ChannelAvatar(url = state.channelIconUrl, initial = state.channel.take(1), size = 68)
                 Column(Modifier.padding(start = 18.px).widthIn(max = 560)) {
                     PText(state.channel, 30, weight = 800, spacing = -0.01f)
-                    if (state.subscribers.isNotBlank()) PText(state.subscribers, 22, weight = 500, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(top = 3.px))
+                    if (state.subscribers.isNotBlank()) PText(state.subscribers, 22, weight = 500, color = Color.White.copy(alpha = 0.78f), modifier = Modifier.padding(top = 3.px))
                 }
                 Box(Modifier.width(32.px))
                 MetaPill(state, 0)

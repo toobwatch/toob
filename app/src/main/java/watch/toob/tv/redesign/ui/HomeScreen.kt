@@ -35,6 +35,12 @@ fun HomeScreen(services: AppServices) {
     var childMode by remember { mutableStateOf(services.childMode()) }
     var knownAccount by remember { mutableStateOf(account.isSignedIn() to account.accountKey()) }
     val focused = LocalWindowInfo.current.isWindowFocused
+    val intro = LocalIntro.current
+
+    if (!intro.done) LaunchedEffect(intro, showSignIn) {
+        intro.landsInBar = !showSignIn
+        if (showSignIn) intro.contentReady = true
+    }
 
     LaunchedEffect(focused) {
         if (!focused) return@LaunchedEffect

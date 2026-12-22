@@ -83,7 +83,7 @@ fun main(args: Array<String>) {
         fun drain() { repeat(jobs.size) { jobs.poll()?.run() } }
     }
     val scene = ImageComposeScene((w * scale).toInt(), (h * scale).toInt(), Density(scale), queue) {
-        ToobApp(tube, store, Remote(http, store, "1.0.0", code), PreviewHost(), "1.0.0", tag, PaddingValues(top = 47.dp, bottom = 34.dp))
+        ToobApp(tube, store, Remote(http, store, "1.0.1", code), PreviewHost(), "1.0.1", tag, PaddingValues(top = 47.dp, bottom = 34.dp))
     }
     val begin = System.nanoTime()
     fun time() = System.nanoTime() - begin

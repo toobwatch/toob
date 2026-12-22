@@ -1,3 +1,3 @@
-- First public release of TOOB.
-- For Fire TV, Android TV, Google TV, Android phones and tablets, and iPhone.
-- No ads, SponsorBlock built in, updates right inside the app.
+- New logo and a short intro when the app starts on your TV.
+- The screensaver is now off by default. You can turn it on and choose when it starts under Settings > General.
+- New loading animation, and titles in the player are easier to read on bright videos.

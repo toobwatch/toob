@@ -303,7 +303,7 @@ fun MainViewController(): UIViewController {
     val tag = (NSLocale.preferredLanguages.firstOrNull() as? String) ?: "en"
     val code = Words.pick(tag)
     val country = NSLocale.currentLocale.countryCode ?: "US"
-    val version = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "1.0.0"
+    val version = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "1.0.1"
     val tube = YouTube(http, store, code, country)
     val remote = Remote(http, store, version, code)
     val host = PhoneHost()

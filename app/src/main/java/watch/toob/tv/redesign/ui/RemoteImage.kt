@@ -64,10 +64,18 @@ fun RemoteImage(
         val targets = ArrayList<CustomTarget<Bitmap>>()
         var best: Bitmap? = null
         var sync = false
+        var open = true
+        ImageLoads.pending++
+
+        fun finished() {
+            if (open) ImageLoads.pending--
+            open = false
+        }
 
         fun load(index: Int) {
             if (index >= candidates.size) {
                 best?.let { bitmap = it.asImageBitmap(); loadedWidth = it.width }
+                finished()
                 return
             }
             val target = object : CustomTarget<Bitmap>(decodeWidth, decodeHeight) {
@@ -82,6 +90,7 @@ fun RemoteImage(
                         if (sync && index == 0) instant = true
                         bitmap = pick.asImageBitmap()
                         loadedWidth = pick.width
+                        finished()
                     }
                 }
 
@@ -100,7 +109,10 @@ fun RemoteImage(
         }
 
         load(0)
-        onDispose { targets.forEach { glide.clear(it) } }
+        onDispose {
+            finished()
+            targets.forEach { glide.clear(it) }
+        }
     }
 
     Box(modifier.drawBehind { if (bitmap == null || alpha() < 1f) drawRect(placeholder) }) {

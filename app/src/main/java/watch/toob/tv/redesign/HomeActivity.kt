@@ -2,6 +2,7 @@ package watch.toob.tv.redesign
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import watch.toob.common.app.presenters.dialogs.AccountSelectionPresenter
@@ -30,6 +32,10 @@ import watch.toob.tv.redesign.ui.AppServices
 import watch.toob.tv.redesign.ui.AppTheme
 import watch.toob.tv.redesign.ui.BlockedScreen
 import watch.toob.tv.redesign.ui.HomeScreen
+import watch.toob.tv.redesign.ui.IntroOverlay
+import watch.toob.tv.redesign.ui.IntroState
+import watch.toob.tv.redesign.ui.LocalIntro
+import watch.toob.tv.redesign.ui.introContent
 import watch.toob.tv.redesign.youtube.AppSettingsRepository
 import watch.toob.tv.redesign.youtube.BackendInit
 import watch.toob.tv.redesign.youtube.PlaybackTweaks
@@ -41,6 +47,7 @@ import watch.toob.common.R as CR
 class HomeActivity : MotherActivity() {
     private var unlocked by mutableStateOf(false)
     private var blocked by mutableStateOf<String?>(null)
+    private var intro = IntroState(false)
     private val remoteListener = Runnable { blocked = Remote.blockedMessage() }
 
     override fun initTheme() {
@@ -67,6 +74,7 @@ class HomeActivity : MotherActivity() {
             onPlay = VideoPlaybackLauncher(this, repository)::play,
             childMode = { GeneralData.instance(this).isChildModeEnabled },
         )
+        intro = IntroState(savedInstanceState == null && fromLauncher())
         unlocked = nextLock() == null
         Remote.init(this)
         blocked = Remote.blockedMessage()
@@ -76,11 +84,16 @@ class HomeActivity : MotherActivity() {
         setContent {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val density = Density(density = constraints.maxWidth / 960f, fontScale = 1f)
-                CompositionLocalProvider(LocalDensity provides density) {
+                CompositionLocalProvider(LocalDensity provides density, LocalIntro provides intro) {
                     AppTheme {
                         val stop = blocked
                         if (stop != null) BlockedScreen(stop, onUpdate = { BootDialogPresenter.instance(this@HomeActivity).checkNow() }, onExit = ::finish)
-                        else if (unlocked) HomeScreen(services = services)
+                        else if (unlocked) {
+                            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                                Box(Modifier.fillMaxSize().introContent(intro)) { HomeScreen(services = services) }
+                                if (!intro.done) IntroOverlay(intro)
+                            }
+                        }
                         else Box(Modifier.fillMaxSize().background(AppColors.Background))
                     }
                 }
@@ -140,15 +153,37 @@ class HomeActivity : MotherActivity() {
         StartupTasks.run(this)
         if (!firstStart) return
         AccountSelectionPresenter.instance(this).show()
-        window.decorView.postDelayed({
-            if (!isFinishing && !isDestroyed) BootDialogPresenter.instance(this).start()
-        }, UPDATE_CHECK_DELAY_MS)
+        window.decorView.postDelayed(::checkForUpdate, UPDATE_CHECK_DELAY_MS)
+    }
+
+    private fun checkForUpdate() {
+        if (isFinishing || isDestroyed) return
+        if (intro.active) window.decorView.postDelayed(::checkForUpdate, UPDATE_RETRY_DELAY_MS)
+        else BootDialogPresenter.instance(this).start()
+    }
+
+    private fun fromLauncher(): Boolean {
+        val categories = intent?.categories ?: return false
+        return Intent.CATEGORY_LEANBACK_LAUNCHER in categories || Intent.CATEGORY_LAUNCHER in categories
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!intro.active) return super.dispatchKeyEvent(event)
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> super.dispatchKeyEvent(event)
+            KeyEvent.KEYCODE_BACK -> {
+                if (event.action == KeyEvent.ACTION_UP) finish()
+                true
+            }
+            else -> true
+        }
     }
 
     private class Lock(val title: Int, val password: String, val accept: () -> Unit)
 
     private companion object {
         const val UPDATE_CHECK_DELAY_MS = 8_000L
+        const val UPDATE_RETRY_DELAY_MS = 3_000L
         var masterAccepted = false
     }
 }

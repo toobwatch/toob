@@ -1,7 +1,5 @@
 package watch.toob.tv.redesign.ui
 
-import watch.toob.tv.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -32,29 +30,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.layout.ContentScale
+import watch.toob.tv.R
 import watch.toob.tv.redesign.player.PlayerUiState
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private val LoaderRed = Color(0xFFE50914)
-private val LetterBrush = Brush.verticalGradient(listOf(Color(0xFFFF4A4A), Color(0xFFE50914), Color(0xFF8C050D)))
+private const val LOADER_CAP = 74f
 private const val LOOP_SEC = 2.0f
 
 @Composable
@@ -162,37 +160,40 @@ internal fun StartLoader(state: PlayerUiState) {
 
 @Composable
 private fun LoaderMark(t: () -> Float) {
-    val k = 3.3f
-    val ringSize = (54f * k / 2f).dp
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy((-2f * k / 2f).dp)) {
-        LoaderLetter("T", delaySec = 0f, k = k, t = t)
-        Canvas(Modifier.size(ringSize).graphicsLayer { alpha = lit(t(), 0.1f); compositingStrategy = CompositingStrategy.ModulateAlpha }) {
-            drawRing(LoaderRed, 1f)
+    val dir = LocalLayoutDirection.current
+    Canvas(
+        Modifier.size(((LOGO_WIDTH + 0.4f) * LOADER_CAP).dp, 124.dp).drawWithCache {
+            val cap = LOADER_CAP * density
+            val left = 0.2f * cap
+            val top = (size.height - cap) / 2f
+            val w = size.width.roundToInt()
+            val h = size.height.roundToInt()
+            val parts = List(4) { part -> sharedBitmap("loader$part", this, dir, w, h) { drawLogoPart(part, left, top, cap) } }
+            val play = sharedBitmap("loaderPlay", this, dir, w, h) { drawLogoPlay(left, top, cap) }
+            val middle = logoPlayCenter(left, top, cap)
+            val wedge = Path()
+            val around = Rect(middle, size.width)
+            onDrawBehind {
+                val p = t()
+                drawImage(parts[0], alpha = lit(p, 0f))
+                drawImage(parts[3], alpha = lit(p, 0.3f))
+                drawImage(parts[1], alpha = lit(p, 0.1f))
+                drawImage(parts[2], alpha = 0.26f)
+                val (start, sweep) = progress(p)
+                if (sweep >= 359.5f) {
+                    drawImage(parts[2])
+                } else if (sweep > 0.5f) {
+                    wedge.reset()
+                    wedge.moveTo(middle.x, middle.y)
+                    wedge.arcTo(around, start, sweep, false)
+                    wedge.close()
+                    clipPath(wedge) { drawImage(parts[2]) }
+                }
+                val (grow, shine) = beat(p)
+                withTransform({ scale(grow, grow, middle) }) { drawImage(play, alpha = shine) }
+            }
         }
-        Canvas(Modifier.size(ringSize)) {
-            val p = t()
-            drawRing(LoaderRed, 0.26f)
-            drawArcProgress(p)
-            drawTriangle(p)
-        }
-        LoaderLetter("B", delaySec = 0.3f, k = k, t = t)
-    }
-}
-
-@Composable
-private fun LoaderLetter(text: String, delaySec: Float, k: Float, t: () -> Float) {
-    androidx.compose.foundation.text.BasicText(
-        text,
-        modifier = Modifier.graphicsLayer { alpha = lit(t(), delaySec); compositingStrategy = CompositingStrategy.ModulateAlpha },
-        style = TextStyle(
-            brush = LetterBrush,
-            fontFamily = InterFamily,
-            fontSize = (62f * k / 2f).sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = (-0.05f).em,
-        ),
-        softWrap = false,
-    )
+    ) {}
 }
 
 private fun lit(phase: Float, delaySec: Float): Float {
@@ -205,50 +206,18 @@ private fun lit(phase: Float, delaySec: Float): Float {
     }
 }
 
-private fun DrawScope.drawRing(color: Color, alpha: Float) {
-    val u = size.width / 54f
-    drawCircle(color.copy(alpha = alpha), radius = 20.7f * u, center = center, style = Stroke(width = 10.2f * u))
+private fun progress(p: Float): Pair<Float, Float> = when {
+    p < 0.46f -> -90f to 360f * easeInOut(p / 0.46f)
+    p < 0.76f -> -90f to 360f
+    else -> { val e = easeInOut((p - 0.76f) / 0.24f); (-90f + 360f * e) to 360f * (1f - e) }
 }
 
-private fun DrawScope.drawArcProgress(p: Float) {
-    val u = size.width / 54f
-    val start: Float
-    val sweep: Float
-    when {
-        p < 0.46f -> { start = -90f; sweep = 360f * easeInOut(p / 0.46f) }
-        p < 0.76f -> { start = -90f; sweep = 360f }
-        else -> { val e = easeInOut((p - 0.76f) / 0.24f); start = -90f + 360f * e; sweep = 360f * (1f - e) }
-    }
-    if (sweep <= 0.5f) return
-    drawArc(
-        color = LoaderRed,
-        startAngle = start,
-        sweepAngle = sweep,
-        useCenter = false,
-        topLeft = Offset(center.x - 21f * u, center.y - 21f * u),
-        size = Size(42f * u, 42f * u),
-        style = Stroke(width = 9.6f * u),
-    )
-}
-
-private fun DrawScope.drawTriangle(p: Float) {
-    val u = size.width / 54f
-    val s: Float
-    val a: Float
-    when {
-        p < 0.38f -> { s = 0.7f; a = 0.25f }
-        p < 0.48f -> { val e = (p - 0.38f) / 0.10f; s = 0.7f + 0.5f * e; a = 0.25f + 0.75f * e }
-        p < 0.56f -> { val e = (p - 0.48f) / 0.08f; s = 1.2f - 0.2f * e; a = 1f }
-        p < 0.90f -> { s = 1f; a = 1f }
-        else -> { val e = (p - 0.90f) / 0.10f; s = 1f - 0.3f * e; a = 1f - 0.75f * e }
-    }
-    val path = Path().apply {
-        moveTo(center.x + (22f - 27f) * u * s, center.y + (17.5f - 27f) * u * s)
-        lineTo(center.x + (37f - 27f) * u * s, center.y + (27f - 27f) * u * s)
-        lineTo(center.x + (22f - 27f) * u * s, center.y + (36.5f - 27f) * u * s)
-        close()
-    }
-    drawPath(path, Color.White.copy(alpha = a))
+private fun beat(p: Float): Pair<Float, Float> = when {
+    p < 0.38f -> 0.7f to 0.25f
+    p < 0.48f -> { val e = (p - 0.38f) / 0.10f; (0.7f + 0.5f * e) to (0.25f + 0.75f * e) }
+    p < 0.56f -> { val e = (p - 0.48f) / 0.08f; (1.2f - 0.2f * e) to 1f }
+    p < 0.90f -> 1f to 1f
+    else -> { val e = (p - 0.90f) / 0.10f; (1f - 0.3f * e) to (1f - 0.75f * e) }
 }
 
 private fun easeInOut(x: Float): Float {

@@ -203,4 +203,7 @@
     <style name="App.Theme.Leanback.Blue.OLED.Player" parent="App.Theme.Leanback.Blue.Player">
         <item name="cardSelectedBackground">@color/card_selected_background_white_grey</item>
     </style>
+    <style name="App.Theme.Start" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

@@ -12,11 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -26,26 +23,16 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import kotlinx.coroutines.CoroutineScope
@@ -117,73 +104,30 @@ private fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateCompat(): Sta
     return state
 }
 
-private val LogoRed = Color(0xFFE50914)
-private val LogoBrush = Brush.verticalGradient(listOf(Color(0xFFFF4A4A), Color(0xFFE50914), Color(0xFF8C050D)))
-
 @Composable
 internal fun BrandMark(modifier: Modifier = Modifier) {
     val glint = remember { Animatable(0f) }
+    val parts = remember { List(4) { Animatable(0f) } }
     LaunchedEffect(Unit) {
-        delay(1100)
-        glint.animateTo(1f, tween(1200, easing = LinearEasing))
-    }
-    Row(
-        modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val g = glint.value
-                if (g > 0f && g < 1f) {
-                    val band = size.height * 1.4f
-                    val x = -band + (size.width + 2 * band) * g
-                    drawRect(
-                        Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .92f), Color.Transparent), Offset(x, 0f), Offset(x + band, band * .3f)),
-                        blendMode = BlendMode.SrcAtop,
-                    )
-                }
+        parts.forEachIndexed { index, part ->
+            launch {
+                delay(150L + index * 90L)
+                part.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
             }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DropIn(0) { Letter("T") }
-        DropIn(1) { Ring(false) }
-        DropIn(2) { Ring(true) }
-        DropIn(3) { Letter("B") }
+        }
+        launch {
+            delay(1100)
+            glint.animateTo(1f, tween(1200, easing = LinearEasing))
+        }
     }
-}
-
-@Composable
-private fun DropIn(index: Int, content: @Composable () -> Unit) {
-    val p = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(150L + index * 90L)
-        p.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
-    }
-    Box(Modifier.graphicsLayer {
-        alpha = p.value
-        translationY = -23.dp.toPx() * (1f - p.value)
-        val s = .8f + .2f * p.value
-        scaleX = s
-        scaleY = s
-    }) { content() }
-}
-
-@Composable
-private fun Letter(text: String) {
-    BasicText(text, Modifier.padding(end = 3.dp), style = TextStyle(brush = LogoBrush, fontFamily = InterFamily, fontSize = 31.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.2).sp), softWrap = false)
-}
-
-@Composable
-private fun Ring(play: Boolean) {
-    Canvas(Modifier.padding(horizontal = .5.dp).size(27.dp)) {
-        val k = size.width / 54f
-        drawCircle(LogoRed, 21f * k, style = Stroke(10f * k))
-        if (play) drawPath(Path().apply {
-            moveTo(22f * k, 17.5f * k)
-            lineTo(37f * k, 27f * k)
-            lineTo(22f * k, 36.5f * k)
-            close()
-        }, Color.White)
+    Canvas(modifier.size(108.dp, 50.dp)) {
+        drawLogo(
+            left = 10.dp.toPx(),
+            top = 13.dp.toPx(),
+            cap = 24.dp.toPx(),
+            glint = glint.value,
+            shown = { parts[it].value },
+        )
     }
 }
 

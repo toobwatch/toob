@@ -14,6 +14,7 @@ import java.util.Map;
 
 public class GeneralData implements ProfileChangeListener {
     public static final int SCREENSAVER_TIMEOUT_NEVER = 0;
+    private static final int OLD_SCREENSAVER_TIMEOUT_MS = 60 * 1_000;
     private static final String GENERAL_DATA = "general_data";
     public static final int EXIT_NONE = 0;
     public static final int EXIT_DOUBLE_BACK = 1;
@@ -601,7 +602,7 @@ public class GeneralData implements ProfileChangeListener {
         mSettingsPassword = Helpers.parseStr(split, 33);
         mIsChildModeEnabled = Helpers.parseBoolean(split, 34, false);
         mIsHistoryEnabled = Helpers.parseBoolean(split, 35, true);
-        mScreensaverTimeoutMs = Helpers.parseInt(split, 36, 60 * 1_000);
+        mScreensaverTimeoutMs = Helpers.parseInt(split, 36, SCREENSAVER_TIMEOUT_NEVER);
         mIsAltAppIconEnabled = Helpers.parseBoolean(split, 38, false);
         mVersionCode = Helpers.parseInt(split, 39, -1);
         mIsSelectChannelSectionEnabled = Helpers.parseBoolean(split, 40, true);
@@ -627,6 +628,11 @@ public class GeneralData implements ProfileChangeListener {
         mGDriveBackupFreqDays = Helpers.parseInt(split, 69, -1);
         mLocalDriveBackupFreqDays = Helpers.parseInt(split, 70, 1);
         mIsRemapSToSpeedToggleEnabled = Helpers.parseBoolean(split, 72, true);
+        boolean isScreensaverOptIn = Helpers.parseBoolean(split, 73, false);
+
+        if (!isScreensaverOptIn && mScreensaverTimeoutMs == OLD_SCREENSAVER_TIMEOUT_MS) {
+            mScreensaverTimeoutMs = SCREENSAVER_TIMEOUT_NEVER;
+        }
     }
 
     public void persistNow() {
@@ -651,7 +657,7 @@ public class GeneralData implements ProfileChangeListener {
                 mIsHideWatchedFromNotificationsEnabled, mChangelog, mPlayerExitShortcut, null, mIsFullscreenModeEnabled, null,
                 mIsRememberPinnedPositionEnabled, mSelectedItems, mIsFirstUseTooltipEnabled, mIsDeviceSpecificBackupEnabled, null,
                 null, mSearchExitShortcut, mGDriveBackupFreqDays, mLocalDriveBackupFreqDays, null,
-                mIsRemapSToSpeedToggleEnabled));
+                mIsRemapSToSpeedToggleEnabled, true));
     }
 
     @Override

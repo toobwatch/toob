@@ -65,5 +65,4 @@ fun AppTheme(content: @Composable () -> Unit) {
 object Brand {
     const val WORDMARK = "Toob"
 
-    const val LOGO_TYPE_ONLY = false
 }
