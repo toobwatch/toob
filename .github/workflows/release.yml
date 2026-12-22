@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: release-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -52,7 +52,6 @@ jobs:
           retention-days: 7
 
   release:
-    needs: iphone
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -74,11 +73,6 @@ jobs:
           IOS=$(grep -m1 'MARKETING_VERSION' ios/app/project.yml | awk '{print $2}')
           echo "tag ${GITHUB_REF_NAME} app $APP ios $IOS"
           test "${GITHUB_REF_NAME}" = "v$APP" && test "$APP" = "$IOS"
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: toob-ios-release
-          path: ${{ runner.temp }}/ios
 
       - name: Prepare signing key
         env:
@@ -126,9 +120,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" app/build/outputs/apk/ststable/release/*.apk "$RUNNER_TEMP"/ios/*.ipa "$RUNNER_TEMP/update.json" \
+          gh release create "$TAG" app/build/outputs/apk/ststable/release/*.apk "$RUNNER_TEMP/update.json" \
             --draft --title "TOOB $TAG" --notes-file changelog/en.txt --target "$GITHUB_SHA"
 
       - name: Remove signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/toob-release.jks" keystore.properties
+
+  attach-iphone:
+    needs: [iphone, release]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: toob-ios-release
+          path: ios
+
+      - name: Add the IPA to the release
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -q '\.ipa$'; then
+            echo "The release already has an IPA"
+          else
+            gh release upload "$GITHUB_REF_NAME" ios/*.ipa
+          fi
