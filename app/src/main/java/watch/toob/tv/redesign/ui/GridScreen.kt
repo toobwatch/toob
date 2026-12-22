@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,16 +45,28 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
+import watch.toob.common.prefs.MainUIData
 import watch.toob.tv.redesign.data.VideoCard
 import kotlin.math.max
 import kotlin.math.min
 
-private const val GCols = 5
-private val GW = 158.dp
-private val GImg = 89.dp
-private val GH = 122.dp
 private val GGap = 14.dp
-private val GPitch = 145.dp
+private val GWidth get() = 906.dp - StartX
+
+private class GridShape(val cols: Int) {
+    val width = (GWidth - GGap * (cols - 1)) / cols
+    val image = width * 9 / 16
+    val pitch = image + 56.dp
+    val focusGrow = 0.1f * (158.dp / width)
+}
+
+@Composable
+private fun rememberGridShape(): GridShape {
+    val context = LocalContext.current
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val cols = remember(focused) { MainUIData.instance(context).videoGridColumns }
+    return remember(cols, StartX) { GridShape(cols) }
+}
 
 @Composable
 internal fun GridScreen(
@@ -69,10 +82,12 @@ internal fun GridScreen(
     onBack: (() -> Boolean)? = null,
     onNearEnd: (() -> Unit)? = null,
 ) {
+    val shape = rememberGridShape()
+    val cols = shape.cols
     var sel by remember { mutableIntStateOf(0) }
     val seen = remember { HashSet<String>() }
-    val selRow = sel.coerceIn(0, items.lastIndex) / GCols
-    val rowCount = (items.size + GCols - 1) / GCols
+    val selRow = sel.coerceIn(0, items.lastIndex) / cols
+    val rowCount = (items.size + cols - 1) / cols
     val animRow = animateFloatAsState(selRow.toFloat(), tween(650, easing = Smooth), label = "gridRow")
 
     val context = LocalContext.current
@@ -81,17 +96,17 @@ internal fun GridScreen(
         ambientColor(context, items.getOrNull(sel)?.thumbnailUrl)?.let { bar.ambient = it }
     }
 
-    LaunchedEffect(sel, items.size) { if (onNearEnd != null && sel >= items.size - GCols * 2) onNearEnd() }
+    LaunchedEffect(sel, items.size) { if (onNearEnd != null && sel >= items.size - cols * 2) onNearEnd() }
 
     val openInfo = LocalOpenInfo.current
     RegisterKeys(active, onBack) { k ->
         val last = items.lastIndex
         val s = sel.coerceIn(0, last)
         when {
-            k == Key.DirectionLeft -> if (s % GCols > 0) sel = s - 1
-            k == Key.DirectionRight -> if (s % GCols < GCols - 1 && s < last) sel = s + 1
-            k == Key.DirectionUp -> if (s >= GCols) sel = s - GCols else onUp()
-            k == Key.DirectionDown -> if (s + GCols <= last) sel = s + GCols else if (s / GCols < last / GCols) sel = last
+            k == Key.DirectionLeft -> if (s % cols > 0) sel = s - 1
+            k == Key.DirectionRight -> if (s % cols < cols - 1 && s < last) sel = s + 1
+            k == Key.DirectionUp -> if (s >= cols) sel = s - cols else onUp()
+            k == Key.DirectionDown -> if (s + cols <= last) sel = s + cols else if (s / cols < last / cols) sel = last
             k.isEnter() -> onOpen(items[s])
             k.isMenu() -> openInfo(items[s])
             else -> return@RegisterKeys false
@@ -108,14 +123,14 @@ internal fun GridScreen(
                             .padding(start = StartX, top = 12.dp)
                             .graphicsLayer {
                                 val d = rIdx - animRow.value
-                                translationY = d * GPitch.toPx()
+                                translationY = d * shape.pitch.toPx()
                                 alpha = if (d < 0f) (1f + d * 1.3f).coerceIn(0f, 1f) else 1f
                                 compositingStrategy = CompositingStrategy.ModulateAlpha
                             },
                         horizontalArrangement = Arrangement.spacedBy(GGap),
                     ) {
-                        for (i in rIdx * GCols until min(items.size, (rIdx + 1) * GCols)) {
-                            key(items[i].key) { GridCell(items[i], active && i == sel, seen, i % GCols + rIdx * 2) }
+                        for (i in rIdx * cols until min(items.size, (rIdx + 1) * cols)) {
+                            key(items[i].key) { GridCell(items[i], shape, active && i == sel, seen, i % cols + rIdx * 2) }
                         }
                     }
                 }
@@ -132,21 +147,21 @@ internal fun GridScreen(
 }
 
 @Composable
-private fun GridCell(card: VideoCard, focused: Boolean, seen: HashSet<String>, order: Int) {
+private fun GridCell(card: VideoCard, shape: GridShape, focused: Boolean, seen: HashSet<String>, order: Int) {
     val f = animateFloatAsState(if (focused) 1f else 0f, tween(350, easing = Smooth), label = "cellFocus")
     val skip = remember { card.key in seen }
     LaunchedEffect(Unit) { seen.add(card.key) }
     Column(
         Modifier
-            .width(GW)
+            .width(shape.width)
             .staggerIn(order * 45, dy = 26f, durationMs = 560, skip = skip)
             .zIndex(if (focused) 1f else 0f)
-            .graphicsLayer { val s = 1f + 0.1f * f.value; scaleX = s; scaleY = s; translationY = -3.dp.toPx() * f.value }
+            .graphicsLayer { val s = 1f + shape.focusGrow * f.value; scaleX = s; scaleY = s; translationY = -3.dp.toPx() * f.value }
     ) { Deferred(order * 45 - 40, now = skip) {
         Box(
-            Modifier.fillMaxWidth().height(GImg).clip(RoundedCornerShape(5.dp)).background(Color(0xFF1B1B1D))
+            Modifier.fillMaxWidth().height(shape.image).clip(RoundedCornerShape(5.dp)).background(Color(0xFF1B1B1D))
         ) {
-            RemoteImage(listOf(card.thumbnailUrl), card.title, Modifier.fillMaxSize(), decodeWidth = 400, decodeHeight = 225)
+            RemoteImage(listOf(card.thumbnailUrl), card.title, Modifier.fillMaxSize(), decodeWidth = if (shape.cols < 5) 640 else 400, decodeHeight = if (shape.cols < 5) 360 else 225)
             val badge = if (card.isLive) stringResource(R.string.toob_live_badge) else card.duration
             if (badge != null) {
                 Text(

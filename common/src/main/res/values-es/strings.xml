@@ -86,6 +86,9 @@
     <string name="boot_to_section">Iniciar en sección</string>
     <string name="large_ui">Interfaz grande</string>
     <string name="video_grid_scale">Escala de cuadrícula de video</string>
+    <string name="home_layout">Diseño de la pantalla de inicio</string>
+    <string name="home_layout_cinema">Cine</string>
+    <string name="home_layout_large">Tarjetas grandes</string>
     <string name="scale_ui">Escala de interfaz</string>
     <string name="color_scheme">Esquema de color</string>
     <string name="color_scheme_default">Por defecto</string>

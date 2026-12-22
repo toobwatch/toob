@@ -30,6 +30,10 @@ internal open class WatchNextService {
         return getMetadata(videoId, null, 0)
     }
 
+    fun getPreview(videoId: String): MediaItemMetadata? {
+        return getWatchNext(videoId, null, 0, null)?.let { MediaItemMetadataImpl(it) }
+    }
+
     fun getMetadata(item: MediaItem): MediaItemMetadata? {
         return getMetadata(item.videoId, item.playlistId, item.playlistIndex)
     }

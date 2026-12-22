@@ -183,6 +183,8 @@
     <string name="toob_or">vai</string>
     <string name="toob_n_of_m_active">Ieslēgts: %1$d no %2$d</string>
     <string name="toob_continue_watching">Turpināt skatīšanos</string>
+    <string name="toob_for_you">Jums</string>
+    <string name="toob_views">%1$s skatījumi</string>
     <string name="toob_fullscreen">Pilnekrāna režīms</string>
     <string name="toob_phone_signin_step1">Atver youtube.com/activate un izvēlies savu Google kontu.</string>
     <string name="toob_phone_signin_step2">Ievadi tur šo kodu. TOOB turpinās pats.</string>

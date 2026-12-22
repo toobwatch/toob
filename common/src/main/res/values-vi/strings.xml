@@ -84,6 +84,9 @@
     <string name="boot_to_section">Mặc định khi khởi động</string>
     <string name="large_ui">Giao diện lớn</string>
     <string name="video_grid_scale">Tỷ lệ lưới video</string>
+    <string name="home_layout">Bố cục màn hình chính</string>
+    <string name="home_layout_cinema">Rạp chiếu phim</string>
+    <string name="home_layout_large">Ô lớn</string>
     <string name="scale_ui">Tỷ lệ giao diện</string>
     <string name="color_scheme">Màu giao diện</string>
     <string name="color_scheme_default">Mặc định</string>

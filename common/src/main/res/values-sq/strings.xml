@@ -86,6 +86,9 @@
     <string name="boot_to_section">Në nisje hyr në kategorinë</string>
     <string name="large_ui">Ndërfaqe e madhe e përdoruesit</string>
     <string name="video_grid_scale">Madhësia e rrjetës së videos</string>
+    <string name="home_layout">Pamja e ekranit kryesor</string>
+    <string name="home_layout_cinema">Kinema</string>
+    <string name="home_layout_large">Pllaka të mëdha</string>
     <string name="scale_ui">Madhësia e ndërfaqes së përdoruesit</string>
     <string name="color_scheme">Skema e ngjyrave</string>
     <string name="color_scheme_default">E paracaktuar</string>

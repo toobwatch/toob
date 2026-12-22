@@ -83,6 +83,9 @@
     <string name="boot_to_section">Atverot lietotni parādīt</string>
     <string name="large_ui">Liels UI</string>
     <string name="video_grid_scale">Video režģa skala</string>
+    <string name="home_layout">Sākuma ekrāna izkārtojums</string>
+    <string name="home_layout_cinema">Kino</string>
+    <string name="home_layout_large">Lielas flīzes</string>
     <string name="scale_ui">UI skala</string>
     <string name="color_scheme">Krāsu tēma</string>
     <string name="color_scheme_default">Noklusējums</string>

@@ -92,6 +92,9 @@
     <string name="boot_to_section">চালু হলে যে সেকশন খুলবে</string>
     <string name="large_ui">বড় UI</string>
     <string name="video_grid_scale">ভিডিও গ্রিডের সাইজ</string>
+    <string name="home_layout">হোম স্ক্রিনের বিন্যাস</string>
+    <string name="home_layout_cinema">সিনেমা</string>
+    <string name="home_layout_large">বড় টাইল</string>
     <string name="scale_ui">UI সাইজ</string>
     <string name="color_scheme">কালার স্কিম</string>
     <string name="color_scheme_default">ডিফল্ট</string>

@@ -122,7 +122,7 @@ internal fun Skeleton() {
     val pulse = rememberPulseState(900)
     fun Modifier.block(alpha: () -> Float, corner: Int) =
         drawBehind { drawRoundRect(AppColors.SurfaceRaised.copy(alpha = alpha().coerceIn(0f, 1f)), cornerRadius = CornerRadius(corner.dp.toPx())) }
-    Column(Modifier.fillMaxSize().padding(start = 60.dp, top = 100.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = StartX, top = 100.dp)) {
         Box(Modifier.width(120.dp).height(10.dp).block({ (0.5f + 0.5f * pulse.value) * 0.6f }, 5))
         Spacer(Modifier.height(14.dp))
         Box(Modifier.width(360.dp).height(34.dp).block({ 0.5f + 0.5f * pulse.value }, 6))

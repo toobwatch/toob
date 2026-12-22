@@ -84,6 +84,9 @@
     <string name="boot_to_section">بدء التشغيل الى قسم</string>
     <string name="large_ui">واجهة مستخدم كبيرة</string>
     <string name="video_grid_scale">مقياس شبكة الفيديو</string>
+    <string name="home_layout">تخطيط الشاشة الرئيسية</string>
+    <string name="home_layout_cinema">سينما</string>
+    <string name="home_layout_large">بطاقات كبيرة</string>
     <string name="scale_ui">مقياس واجهة المستخدم</string>
     <string name="color_scheme">مظهر الألوان</string>
     <string name="color_scheme_default">الافتراضي</string>

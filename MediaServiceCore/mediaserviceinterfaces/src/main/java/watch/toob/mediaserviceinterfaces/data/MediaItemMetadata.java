@@ -16,6 +16,7 @@ public interface MediaItemMetadata {
     String getDislikeCount();
     String getSubscriberCount();
     String getPublishedDate();
+    String getPublishedAge();
     String getVideoId();
     MediaItem getNextVideo();
     MediaItem getShuffleVideo();

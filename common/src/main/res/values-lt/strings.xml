@@ -84,6 +84,9 @@
     <string name="boot_to_section">Pradinis skyrius paleidimo metu</string>
     <string name="large_ui">Didelė naudotojo sąsaja</string>
     <string name="video_grid_scale">Vaizdo tinklelio mastelis</string>
+    <string name="home_layout">Pradžios ekrano išdėstymas</string>
+    <string name="home_layout_cinema">Kinas</string>
+    <string name="home_layout_large">Didelės kortelės</string>
     <string name="scale_ui">Naudotojo sąsajos mastelis</string>
     <string name="color_scheme">Spalvų schema</string>
     <string name="color_scheme_default">Numatytasis</string>

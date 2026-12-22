@@ -90,6 +90,9 @@
     <string name="boot_to_section">Почни у одељку</string>
     <string name="large_ui">Велико сучеље</string>
     <string name="video_grid_scale">Размера видео мреже</string>
+    <string name="home_layout">Изглед почетног екрана</string>
+    <string name="home_layout_cinema">Биоскоп</string>
+    <string name="home_layout_large">Велике плочице</string>
     <string name="scale_ui">Размера сучеља</string>
     <string name="color_scheme">Шема боја</string>
     <string name="color_scheme_default">подразумевана</string>

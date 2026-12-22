@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-internal val BrandCap = 24.dp
+internal val BrandCap get() = if (narrowMargins) 21.dp else 24.dp
 internal val BrandInsetX = 10.dp
 internal val BrandInsetY = 13.dp
 

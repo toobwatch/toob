@@ -15,6 +15,10 @@ data class VideoDetails(
     val related: List<FeedRow>,
 )
 
+interface MetaRepository {
+    suspend fun meta(card: VideoCard): String?
+}
+
 interface DetailsRepository {
     fun details(card: VideoCard): Flow<VideoDetails>
 }

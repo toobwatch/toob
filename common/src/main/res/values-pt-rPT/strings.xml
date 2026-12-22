@@ -91,6 +91,9 @@
     <string name="boot_to_section">Iniciar na secção</string>
     <string name="large_ui">Interface grande</string>
     <string name="video_grid_scale">Escala da grelha de vídeos</string>
+    <string name="home_layout">Disposição do ecrã inicial</string>
+    <string name="home_layout_cinema">Cinema</string>
+    <string name="home_layout_large">Mosaicos grandes</string>
     <string name="scale_ui">Escala da interface</string>
     <string name="color_scheme">Esquema de cores</string>
     <string name="color_scheme_default">Padrão</string>

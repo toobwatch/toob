@@ -83,6 +83,9 @@
     <string name="boot_to_section">Բեռնվել նշված բաժնում</string>
     <string name="large_ui">Խոշոր ինտերֆեյս</string>
     <string name="video_grid_scale">Տեսանյութերի ցանցի մասշտաբ</string>
+    <string name="home_layout">Գլխավոր էկրանի դասավորություն</string>
+    <string name="home_layout_cinema">Կինո</string>
+    <string name="home_layout_large">Մեծ սալիկներ</string>
     <string name="scale_ui">Ինտերֆեյսի մասշտաբ</string>
     <string name="color_scheme">Գունային սխեման</string>
     <string name="color_scheme_default">Լռելյայն</string>

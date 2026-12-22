@@ -92,6 +92,9 @@
     <string name="boot_to_section">Açılışta başlanacak bölüm</string>
     <string name="large_ui">Büyük kullanıcı arayüzü</string>
     <string name="video_grid_scale">Video ızgara ölçeği</string>
+    <string name="home_layout">Ana ekran düzeni</string>
+    <string name="home_layout_cinema">Sinema</string>
+    <string name="home_layout_large">Büyük kutucuklar</string>
     <string name="scale_ui">Kullanıcı arayüz ölçeği</string>
     <string name="color_scheme">Renk düzeni</string>
     <string name="color_scheme_default">Varsayılan</string>

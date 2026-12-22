@@ -182,6 +182,8 @@
     <string name="toob_or">یا</string>
     <string name="toob_n_of_m_active">%1$d از %2$d روشن</string>
     <string name="toob_continue_watching">ادامه تماشا</string>
+    <string name="toob_for_you">برای شما</string>
+    <string name="toob_views">%1$s بازدید</string>
     <string name="toob_fullscreen">تمام‌صفحه</string>
     <string name="toob_phone_signin_step1">youtube.com/activate را باز کن و حساب گوگلت را انتخاب کن.</string>
     <string name="toob_phone_signin_step2">همان‌جا این کد را وارد کن. TOOB خودش ادامه می‌دهد.</string>

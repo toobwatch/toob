@@ -91,6 +91,9 @@
     <string name="boot_to_section">Accedi alla sezione</string>
     <string name="large_ui">Interfaccia utente grande</string>
     <string name="video_grid_scale">Scala griglia video</string>
+    <string name="home_layout">Layout della schermata Home</string>
+    <string name="home_layout_cinema">Cinema</string>
+    <string name="home_layout_large">Riquadri grandi</string>
     <string name="scale_ui">Scala interfaccia utente</string>
     <string name="color_scheme">Combinazione di colori</string>
     <string name="color_scheme_default">Predefinito</string>

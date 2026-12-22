@@ -91,6 +91,9 @@
     <string name="boot_to_section">სექციაში ჩატვირთვა</string>
     <string name="large_ui">გადიდებული ინტერფეისი</string>
     <string name="video_grid_scale">ვიდეო რგოლების ბადის მასშტაბი</string>
+    <string name="home_layout">მთავარი ეკრანის განლაგება</string>
+    <string name="home_layout_cinema">კინო</string>
+    <string name="home_layout_large">დიდი ფილები</string>
     <string name="scale_ui">ინტერფეისის მასშტაბი</string>
     <string name="color_scheme">ფერთა სქემა</string>
     <string name="color_scheme_default">ნაგულისხმევი</string>

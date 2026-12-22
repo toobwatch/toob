@@ -100,12 +100,12 @@ private fun barItems(tabs: List<TabDef>): List<BarItem> {
 }
 
 @Composable
-fun CinemaApp(services: AppServices, nav: NavState, reload: Int, signedIn: Boolean, childMode: Boolean, onSignIn: () -> Unit) {
-    key(childMode) { CinemaContent(services, nav, reload, signedIn, childMode, onSignIn) }
+fun CinemaApp(services: AppServices, nav: NavState, reload: Int, signedIn: Boolean, childMode: Boolean, largeHome: Boolean, onSignIn: () -> Unit) {
+    key(childMode) { CinemaContent(services, nav, reload, signedIn, childMode, largeHome, onSignIn) }
 }
 
 @Composable
-private fun CinemaContent(services: AppServices, nav: NavState, reload: Int, signedIn: Boolean, childMode: Boolean, onSignIn: () -> Unit) {
+private fun CinemaContent(services: AppServices, nav: NavState, reload: Int, signedIn: Boolean, childMode: Boolean, largeHome: Boolean, onSignIn: () -> Unit) {
     val tabs = remember { visibleTabs(childMode) }
     val homeTab = remember {
         val home = max(0, tabs.indexOfFirst { it.id == "home" })
@@ -308,7 +308,7 @@ private fun CinemaContent(services: AppServices, nav: NavState, reload: Int, sig
                 .focusable()
                 .onPreviewKeyEvent { e -> if (message?.modal == true) messageKey(e) else if (supportOpen) supportKey(e) else e.type == KeyEventType.KeyDown && onKey(e.key) }
         ) {
-            AmbientLayer(bar.ambient, bar.ambientSoft, hidden = { detailP.value >= 0.999f })
+            AmbientLayer(bar.ambient, bar.ambientSoft, bar.ambientCentered, hidden = { detailP.value >= 0.999f })
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     val pp = detailP.value
@@ -328,6 +328,7 @@ private fun CinemaContent(services: AppServices, nav: NavState, reload: Int, sig
                         store = store,
                         bar = bar,
                         signedIn = signedIn,
+                        largeHome = largeHome,
                         hasChips = hasChips(ck.tab),
                         onUp = ::goUp,
                         onOpen = { card -> services.onPlay(card) },
@@ -340,7 +341,7 @@ private fun CinemaContent(services: AppServices, nav: NavState, reload: Int, sig
                 }
                 TopBar(
                     barItems(tabs), selected = tab, focused = if (zone == Zone.Bar) barIdx else -1, solid = bar.heroes <= 0, dim = bar.dim,
-                    tipHidden = supportOpen,
+                    tipHidden = supportOpen, away = bar.away,
                 )
             }
 
@@ -375,6 +376,7 @@ private fun ScreenFor(
     store: SectionStore,
     bar: BarControl,
     signedIn: Boolean,
+    largeHome: Boolean,
     hasChips: Boolean,
     onUp: () -> Unit,
     onOpen: (VideoCard) -> Unit,
@@ -415,6 +417,8 @@ private fun ScreenFor(
                                 topInset = if (hasChips) 104.dp else 175.dp, onOpen = onOpen, onUp = onUp,
                                 onNearEnd = { s.rows.lastOrNull()?.let { store.loadMore(section.id, it.key) } },
                             )
+                        section.id == SectionIds.HOME && largeHome ->
+                            LargeHome(s.rows, services, store, signedIn, active, bar, onOpen, onUp)
                         else -> RowsScreen(s.rows, active, bar, hasChips, onOpen, onUp,
                             onRowNearEnd = { row -> store.loadMore(section.id, row.key) })
                     }

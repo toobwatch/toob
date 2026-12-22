@@ -219,6 +219,11 @@ public class YouTubeMediaItemMetadata implements MediaItemMetadata {
     }
 
     @Override
+    public String getPublishedAge() {
+        return mPublishedDate;
+    }
+
+    @Override
     public String getVideoId() {
         return mVideoId;
     }

@@ -86,6 +86,9 @@
     <string name="boot_to_section">Section au démarrage</string>
     <string name="large_ui">Grande interface</string>
     <string name="video_grid_scale">Échelle de la grille vidéo</string>
+    <string name="home_layout">Disposition de l’écran d’accueil</string>
+    <string name="home_layout_cinema">Cinéma</string>
+    <string name="home_layout_large">Grandes vignettes</string>
     <string name="scale_ui">Échelle de l\'interface</string>
     <string name="color_scheme">Couleurs du thème</string>
     <string name="color_scheme_default">Couleurs par défaut</string>

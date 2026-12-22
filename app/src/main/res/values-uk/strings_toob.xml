@@ -184,6 +184,8 @@
     <string name="toob_or">або</string>
     <string name="toob_n_of_m_active">Увімкнено: %1$d з %2$d</string>
     <string name="toob_continue_watching">Продовжити перегляд</string>
+    <string name="toob_for_you">Для вас</string>
+    <string name="toob_views">%1$s переглядів</string>
     <string name="toob_fullscreen">На весь екран</string>
     <string name="toob_phone_signin_step1">Відкрий youtube.com/activate і вибери свій обліковий запис Google.</string>
     <string name="toob_phone_signin_step2">Введи там цей код. Далі TOOB усе зробить сам.</string>

@@ -91,6 +91,9 @@
     <string name="boot_to_section">Úvodná sekcia</string>
     <string name="large_ui">Veľké rozhranie</string>
     <string name="video_grid_scale">Mierka video mriežky</string>
+    <string name="home_layout">Rozloženie domovskej obrazovky</string>
+    <string name="home_layout_cinema">Kino</string>
+    <string name="home_layout_large">Veľké dlaždice</string>
     <string name="scale_ui">Mierka rozhrania</string>
     <string name="color_scheme">Farebná schéma</string>
     <string name="color_scheme_default">Predvolená</string>

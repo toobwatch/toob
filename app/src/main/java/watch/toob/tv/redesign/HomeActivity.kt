@@ -23,6 +23,8 @@ import watch.toob.common.misc.MotherActivity
 import watch.toob.common.misc.StartupTasks
 import watch.toob.common.prefs.AccountsData
 import watch.toob.common.prefs.GeneralData
+import watch.toob.common.prefs.MainUIData
+import watch.toob.youtubeapi.service.internal.MediaServiceData
 import watch.toob.common.remote.Remote
 import watch.toob.common.utils.SimpleEditDialog
 import watch.toob.common.utils.Utils
@@ -36,6 +38,7 @@ import watch.toob.tv.redesign.ui.IntroOverlay
 import watch.toob.tv.redesign.ui.IntroState
 import watch.toob.tv.redesign.ui.LocalIntro
 import watch.toob.tv.redesign.ui.introContent
+import watch.toob.tv.redesign.ui.narrowMargins
 import watch.toob.tv.redesign.youtube.AppSettingsRepository
 import watch.toob.tv.redesign.youtube.BackendInit
 import watch.toob.tv.redesign.youtube.PlaybackTweaks
@@ -70,10 +73,14 @@ class HomeActivity : MotherActivity() {
             search = repository,
             settings = AppSettingsRepository(this),
             details = repository,
+            meta = repository,
             account = YouTubeAccountRepository(),
             onPlay = VideoPlaybackLauncher(this, repository)::play,
             childMode = { GeneralData.instance(this).isChildModeEnabled },
+            largeHome = { MainUIData.instance(this).homeLayout == MainUIData.HOME_LAYOUT_LARGE },
+            showShorts = { !MediaServiceData.instance().isContentHidden(MediaServiceData.CONTENT_SHORTS_HOME) },
         )
+        narrowMargins = services.largeHome()
         intro = IntroState(savedInstanceState == null && fromLauncher())
         unlocked = nextLock() == null
         Remote.init(this)

@@ -84,6 +84,9 @@
     <string name="boot_to_section">Käynnistä valikkoon</string>
     <string name="large_ui">Suuri valikko</string>
     <string name="video_grid_scale">Videoruudukon koko</string>
+    <string name="home_layout">Aloitusnäytön asettelu</string>
+    <string name="home_layout_cinema">Elokuva</string>
+    <string name="home_layout_large">Suuret ruudut</string>
     <string name="scale_ui">Valikon koko</string>
     <string name="color_scheme">Väriteema</string>
     <string name="color_scheme_default">Oletus</string>

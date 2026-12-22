@@ -83,6 +83,9 @@
     <string name="boot_to_section">Oppstarts seksjon</string>
     <string name="large_ui">Stort brukergrensesnitt</string>
     <string name="video_grid_scale">Video rutenett skalering</string>
+    <string name="home_layout">Oppsett for startskjermen</string>
+    <string name="home_layout_cinema">Kino</string>
+    <string name="home_layout_large">Store fliser</string>
     <string name="scale_ui">Brukergrensesnitt skalering</string>
     <string name="color_scheme">Fargevalg</string>
     <string name="color_scheme_default">Standard</string>

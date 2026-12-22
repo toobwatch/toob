@@ -83,6 +83,9 @@
     <string name="boot_to_section">విభాగానికి బూట్ చేయండి</string>
     <string name="large_ui">పెద్ద UI</string>
     <string name="video_grid_scale">వీడియో గ్రిడ్ స్కేల్</string>
+    <string name="home_layout">హోమ్ స్క్రీన్ లేఅవుట్</string>
+    <string name="home_layout_cinema">సినిమా</string>
+    <string name="home_layout_large">పెద్ద టైల్స్</string>
     <string name="scale_ui">UI స్కేల్</string>
     <string name="color_scheme">రంగు పథకం</string>
     <string name="color_scheme_default">డిఫాల్ట్</string>

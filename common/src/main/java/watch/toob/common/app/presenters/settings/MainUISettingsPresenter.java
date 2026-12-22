@@ -10,6 +10,7 @@ import watch.toob.common.app.models.playback.ui.UiOptionItem;
 import watch.toob.common.app.presenters.AppDialogPresenter;
 import watch.toob.common.app.presenters.BrowsePresenter;
 import watch.toob.common.app.presenters.base.BasePresenter;
+import watch.toob.common.misc.DeviceKind;
 import watch.toob.common.prefs.DeArrowData;
 import watch.toob.common.prefs.GeneralData;
 import watch.toob.common.prefs.MainUIData;
@@ -48,6 +49,9 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
     public void show() {
         AppDialogPresenter settingsPresenter = AppDialogPresenter.instance(getContext());
 
+        if (!DeviceKind.isTouch(getContext())) {
+            appendHomeLayout(settingsPresenter);
+        }
         appendTopButtonsCategory(settingsPresenter);
         appendColorScheme(settingsPresenter);
         if (Build.VERSION.SDK_INT > 19) {
@@ -58,12 +62,26 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
         appendThumbSource(settingsPresenter);
         appendChannelSortingCategory(settingsPresenter);
         appendScaleUI(settingsPresenter);
-        if (Build.VERSION.SDK_INT > 19) {
+        if (Build.VERSION.SDK_INT > 19 && !DeviceKind.isTouch(getContext())) {
             appendVideoGridScale(settingsPresenter);
         }
         appendMiscCategory(settingsPresenter);
 
         settingsPresenter.showDialog(getContext().getString(R.string.dialog_main_ui), mOnFinish);
+    }
+
+    private void appendHomeLayout(AppDialogPresenter settingsPresenter) {
+        List<OptionItem> options = new ArrayList<>();
+
+        for (int[] pair : new int[][] {
+                {R.string.home_layout_cinema, MainUIData.HOME_LAYOUT_CINEMA},
+                {R.string.home_layout_large, MainUIData.HOME_LAYOUT_LARGE}}) {
+            options.add(UiOptionItem.from(getContext().getString(pair[0]),
+                    optionItem -> mMainUIData.setHomeLayout(pair[1]),
+                    mMainUIData.getHomeLayout() == pair[1]));
+        }
+
+        settingsPresenter.appendRadioCategory(getContext().getString(R.string.home_layout), options);
     }
 
     private void appendTopButtonsCategory(AppDialogPresenter settingsPresenter) {
@@ -249,13 +267,10 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
     private void appendVideoGridScale(AppDialogPresenter settingsPresenter) {
         List<OptionItem> options = new ArrayList<>();
 
-        for (float scale : new float[] {0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f, 1.25f, 1.3f, 1.35f, 1.4f, 1.5f}) {
+        for (float scale : new float[] {0.8f, 1.0f, 1.25f, 1.5f}) {
             options.add(UiOptionItem.from(String.format("%sx", scale),
-                    optionItem -> {
-                        mMainUIData.setVideoGridScale(scale);
-                        mRestartApp = true;
-                    },
-                    Helpers.floatEquals(scale, mMainUIData.getVideoGridScale())));
+                    optionItem -> mMainUIData.setVideoGridScale(scale),
+                    MainUIData.gridColumns(scale) == mMainUIData.getVideoGridColumns()));
         }
 
         settingsPresenter.appendRadioCategory(getContext().getString(R.string.video_grid_scale), options);

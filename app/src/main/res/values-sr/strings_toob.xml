@@ -183,6 +183,8 @@
     <string name="toob_or">или</string>
     <string name="toob_n_of_m_active">Укључено: %1$d од %2$d</string>
     <string name="toob_continue_watching">Наставите гледање</string>
+    <string name="toob_for_you">За вас</string>
+    <string name="toob_views">%1$s прегледа</string>
     <string name="toob_fullscreen">Цео екран</string>
     <string name="toob_phone_signin_step1">Отворите youtube.com/activate и изаберите свој Google налог.</string>
     <string name="toob_phone_signin_step2">Унесите тамо овај код. TOOB даље наставља сам.</string>

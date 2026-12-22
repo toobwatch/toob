@@ -91,6 +91,9 @@
     <string name="boot_to_section">Starte in Kategorie</string>
     <string name="large_ui">Große Oberfläche</string>
     <string name="video_grid_scale">Video-Raster skalieren</string>
+    <string name="home_layout">Ansicht der Startseite</string>
+    <string name="home_layout_cinema">Kino</string>
+    <string name="home_layout_large">Große Kacheln</string>
     <string name="scale_ui">Oberfläche skalieren</string>
     <string name="color_scheme">Farbschema</string>
     <string name="color_scheme_default">Standard</string>

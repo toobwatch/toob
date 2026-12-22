@@ -84,6 +84,9 @@
     <string name="boot_to_section">При стартиране да се визуализира раздел</string>
     <string name="large_ui">Голям потребителски интерфейс</string>
     <string name="video_grid_scale">Мащаб на видеорешетката</string>
+    <string name="home_layout">Изглед на началния екран</string>
+    <string name="home_layout_cinema">Кино</string>
+    <string name="home_layout_large">Големи карти</string>
     <string name="scale_ui">Мащаб на потребителския интерфейс</string>
     <string name="color_scheme">Цветова схема</string>
     <string name="color_scheme_default">По подразбиране</string>

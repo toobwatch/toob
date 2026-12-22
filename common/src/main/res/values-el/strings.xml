@@ -84,6 +84,9 @@
     <string name="boot_to_section">Εκκίνηση στην ενότητα</string>
     <string name="large_ui">Μεγάλο UI</string>
     <string name="video_grid_scale">Κλίμακα πλέγματος βίντεο</string>
+    <string name="home_layout">Διάταξη αρχικής οθόνης</string>
+    <string name="home_layout_cinema">Σινεμά</string>
+    <string name="home_layout_large">Μεγάλα πλακίδια</string>
     <string name="scale_ui">Κλίμακα UI</string>
     <string name="color_scheme">Χρωματισμός</string>
     <string name="color_scheme_default">Προεπιλεγμένο</string>

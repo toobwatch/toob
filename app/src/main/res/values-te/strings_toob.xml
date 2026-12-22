@@ -182,6 +182,8 @@
     <string name="toob_or">లేదా</string>
     <string name="toob_n_of_m_active">%2$dలో %1$d ఆన్</string>
     <string name="toob_continue_watching">చూడటం కొనసాగించండి</string>
+    <string name="toob_for_you">మీ కోసం</string>
+    <string name="toob_views">%1$s వీక్షణలు</string>
     <string name="toob_fullscreen">పూర్తి స్క్రీన్</string>
     <string name="toob_phone_signin_step1">youtube.com/activate తెరిచి మీ Google ఖాతాను ఎంచుకోండి.</string>
     <string name="toob_phone_signin_step2">అక్కడ ఈ కోడ్‌ను నమోదు చేయండి. TOOB తనంతట తానే కొనసాగుతుంది.</string>

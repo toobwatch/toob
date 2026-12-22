@@ -182,6 +182,8 @@
     <string name="toob_or">ose</string>
     <string name="toob_n_of_m_active">%1$d nga %2$d aktive</string>
     <string name="toob_continue_watching">Vazhdo shikimin</string>
+    <string name="toob_for_you">Për ty</string>
+    <string name="toob_views">%1$s shikime</string>
     <string name="toob_fullscreen">Ekran i plotë</string>
     <string name="toob_phone_signin_step1">Hap youtube.com/activate dhe zgjidh llogarinë tënde Google.</string>
     <string name="toob_phone_signin_step2">Shkruaj aty këtë kod. TOOB vazhdon vetë.</string>

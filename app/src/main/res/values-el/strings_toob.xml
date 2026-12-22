@@ -182,6 +182,8 @@
     <string name="toob_or">ή</string>
     <string name="toob_n_of_m_active">%1$d από %2$d ενεργά</string>
     <string name="toob_continue_watching">Συνέχεια θέασης</string>
+    <string name="toob_for_you">Για εσάς</string>
+    <string name="toob_views">%1$s προβολές</string>
     <string name="toob_fullscreen">Πλήρης οθόνη</string>
     <string name="toob_phone_signin_step1">Άνοιξε το youtube.com/activate και διάλεξε τον λογαριασμό σου Google.</string>
     <string name="toob_phone_signin_step2">Πληκτρολόγησε εκεί αυτόν τον κωδικό. Το TOOB συνεχίζει μόνο του.</string>

@@ -92,6 +92,9 @@
     <string name="boot_to_section">Başlanğıc bölməsi</string>
     <string name="large_ui">Böyük interfeys</string>
     <string name="video_grid_scale">Video şəbəkə miqyası</string>
+    <string name="home_layout">Əsas ekranın düzümü</string>
+    <string name="home_layout_cinema">Kino</string>
+    <string name="home_layout_large">Böyük kartlar</string>
     <string name="scale_ui">İnterfeys miqyası</string>
     <string name="color_scheme">Rəng sxemi</string>
     <string name="color_scheme_default">Varsayılan</string>

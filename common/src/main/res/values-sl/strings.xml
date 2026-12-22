@@ -84,6 +84,9 @@
     <string name="boot_to_section">Kategorija ob zagonu</string>
     <string name="large_ui">Velik UI</string>
     <string name="video_grid_scale">Razmerje video mreže</string>
+    <string name="home_layout">Postavitev začetnega zaslona</string>
+    <string name="home_layout_cinema">Kino</string>
+    <string name="home_layout_large">Velike ploščice</string>
     <string name="scale_ui">UI razmerje</string>
     <string name="color_scheme">Barvna shema</string>
     <string name="color_scheme_default">Privzeto</string>

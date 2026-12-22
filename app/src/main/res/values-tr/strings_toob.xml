@@ -182,6 +182,8 @@
     <string name="toob_or">veya</string>
     <string name="toob_n_of_m_active">%1$d / %2$d açık</string>
     <string name="toob_continue_watching">İzlemeye devam et</string>
+    <string name="toob_for_you">Sizin için</string>
+    <string name="toob_views">%1$s görüntüleme</string>
     <string name="toob_fullscreen">Tam ekran</string>
     <string name="toob_phone_signin_step1">youtube.com/activate adresini aç ve Google hesabını seç.</string>
     <string name="toob_phone_signin_step2">Kodu orada gir. TOOB gerisini kendisi halleder.</string>

@@ -181,6 +181,8 @@
     <string name="toob_or">หรือ</string>
     <string name="toob_n_of_m_active">เปิดอยู่ %1$d จาก %2$d</string>
     <string name="toob_continue_watching">ดูต่อ</string>
+    <string name="toob_for_you">สำหรับคุณ</string>
+    <string name="toob_views">การดู %1$s ครั้ง</string>
     <string name="toob_fullscreen">เต็มจอ</string>
     <string name="toob_phone_signin_step1">เปิด youtube.com/activate แล้วเลือกบัญชี Google ของคุณ</string>
     <string name="toob_phone_signin_step2">ใส่รหัสนี้ที่หน้านั้น แล้ว TOOB จะทำงานต่อให้เอง</string>

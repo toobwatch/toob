@@ -92,6 +92,9 @@
     <string name="boot_to_section">Загружаться в раздел</string>
     <string name="large_ui">Увеличенный интерфейс</string>
     <string name="video_grid_scale">Масштаб сетки роликов</string>
+    <string name="home_layout">Вид главного экрана</string>
+    <string name="home_layout_cinema">Кино</string>
+    <string name="home_layout_large">Крупные плитки</string>
     <string name="scale_ui">Масштаб интерфейса</string>
     <string name="color_scheme">Цветовая схема</string>
     <string name="color_scheme_default">По умолчанию</string>

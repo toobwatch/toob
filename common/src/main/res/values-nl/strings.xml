@@ -88,6 +88,9 @@
     <string name="boot_to_section">Opstarten met rubriek</string>
     <string name="large_ui">Grote weergave</string>
     <string name="video_grid_scale">Videoformaat</string>
+    <string name="home_layout">Indeling van startscherm</string>
+    <string name="home_layout_cinema">Bioscoop</string>
+    <string name="home_layout_large">Grote tegels</string>
     <string name="scale_ui">Schermformaat</string>
     <string name="color_scheme">Thema</string>
     <string name="color_scheme_default">Standaard</string>

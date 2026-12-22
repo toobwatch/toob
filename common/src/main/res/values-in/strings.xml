@@ -89,6 +89,9 @@
     <string name="boot_to_section">Beranda default</string>
     <string name="large_ui">UI besar</string>
     <string name="video_grid_scale">Skala kisi video</string>
+    <string name="home_layout">Tata letak layar utama</string>
+    <string name="home_layout_cinema">Bioskop</string>
+    <string name="home_layout_large">Kartu besar</string>
     <string name="scale_ui">Skala UI</string>
     <string name="color_scheme">Skema warna</string>
     <string name="color_scheme_red_grey">Merah-abu</string>

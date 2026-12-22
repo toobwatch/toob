@@ -84,6 +84,9 @@
     <string name="boot_to_section">अनुभाग में बूट करे</string>
     <string name="large_ui">बड़ी यूआई</string>
     <string name="video_grid_scale">वीडियो ग्रिड पैमाना</string>
+    <string name="home_layout">होम स्क्रीन का लेआउट</string>
+    <string name="home_layout_cinema">सिनेमा</string>
+    <string name="home_layout_large">बड़ी टाइलें</string>
     <string name="scale_ui">यूआई पैमाना</string>
     <string name="color_scheme">रंग प्रणाली</string>
     <string name="color_scheme_default">डिफ़ॉल्ट</string>

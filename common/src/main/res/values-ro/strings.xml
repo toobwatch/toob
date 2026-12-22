@@ -84,6 +84,9 @@
     <string name="boot_to_section">Pornește în secțiunea</string>
     <string name="large_ui">Interfață mare</string>
     <string name="video_grid_scale">Dimensiunea grilei video</string>
+    <string name="home_layout">Aspectul ecranului principal</string>
+    <string name="home_layout_cinema">Cinema</string>
+    <string name="home_layout_large">Carduri mari</string>
     <string name="scale_ui">Scală interfață</string>
     <string name="playback_queue_category_title">Coadă de redare</string>
     <string name="video_buffer_size_none">Nimic</string>

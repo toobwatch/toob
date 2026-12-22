@@ -184,6 +184,8 @@
     <string name="toob_or">nebo</string>
     <string name="toob_n_of_m_active">Zapnuto: %1$d z %2$d</string>
     <string name="toob_continue_watching">Pokračovat ve sledování</string>
+    <string name="toob_for_you">Pro vás</string>
+    <string name="toob_views">%1$s zhlédnutí</string>
     <string name="toob_fullscreen">Celá obrazovka</string>
     <string name="toob_phone_signin_step1">Otevři youtube.com/activate a vyber svůj účet Google.</string>
     <string name="toob_phone_signin_step2">Zadej tam tento kód. TOOB pak pokračuje sám.</string>

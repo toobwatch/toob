@@ -85,6 +85,9 @@
     <string name="boot_to_section">หน้าจอเริ่มต้น</string>
     <string name="large_ui">UI ขนาดใหญ่</string>
     <string name="video_grid_scale">ขนาดตารางวิดีโอ</string>
+    <string name="home_layout">เลย์เอาต์หน้าจอหลัก</string>
+    <string name="home_layout_cinema">โรงภาพยนตร์</string>
+    <string name="home_layout_large">ไทล์ขนาดใหญ่</string>
     <string name="scale_ui">ขนาดของ UI</string>
     <string name="color_scheme">ธีมสี</string>
     <string name="color_scheme_default">ค่าเริ่มต้น</string>

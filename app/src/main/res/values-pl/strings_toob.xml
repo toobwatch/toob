@@ -184,6 +184,8 @@
     <string name="toob_or">lub</string>
     <string name="toob_n_of_m_active">Włączone: %1$d z %2$d</string>
     <string name="toob_continue_watching">Kontynuuj oglądanie</string>
+    <string name="toob_for_you">Dla Ciebie</string>
+    <string name="toob_views">%1$s wyświetleń</string>
     <string name="toob_fullscreen">Pełny ekran</string>
     <string name="toob_phone_signin_step1">Otwórz youtube.com/activate i wybierz swoje konto Google.</string>
     <string name="toob_phone_signin_step2">Wpisz tam ten kod. TOOB resztę zrobi sam.</string>

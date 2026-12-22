@@ -83,6 +83,9 @@
     <string name="boot_to_section">Opstartssektion</string>
     <string name="large_ui">Stor UI</string>
     <string name="video_grid_scale">Skala for videogitter</string>
+    <string name="home_layout">Startskærmens layout</string>
+    <string name="home_layout_cinema">Biograf</string>
+    <string name="home_layout_large">Store felter</string>
     <string name="scale_ui">UI-skala</string>
     <string name="color_scheme">Farveskema</string>
     <string name="color_scheme_default">Standard</string>

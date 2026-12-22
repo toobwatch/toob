@@ -91,6 +91,9 @@
     <string name="boot_to_section">起動時のセクション</string>
     <string name="large_ui">大きな UI</string>
     <string name="video_grid_scale">サムネイルの大きさ</string>
+    <string name="home_layout">ホーム画面のレイアウト</string>
+    <string name="home_layout_cinema">シネマ</string>
+    <string name="home_layout_large">大きいタイル</string>
     <string name="scale_ui">UI の大きさ</string>
     <string name="color_scheme">カラーテーマ</string>
     <string name="color_scheme_default">デフォルト</string>

@@ -84,6 +84,9 @@
     <string name="boot_to_section">راه‌اندازی به بخش</string>
     <string name="large_ui">رابط کاربری بزرگ</string>
     <string name="video_grid_scale">مقیاس شبکه ویدیو</string>
+    <string name="home_layout">چیدمان صفحهٔ اصلی</string>
+    <string name="home_layout_cinema">سینما</string>
+    <string name="home_layout_large">کارت‌های بزرگ</string>
     <string name="scale_ui">مقیاس رابط کاربری</string>
     <string name="color_scheme">طرح رنگ</string>
     <string name="color_scheme_default">پیش‌فرض</string>

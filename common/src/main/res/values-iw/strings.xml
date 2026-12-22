@@ -91,6 +91,9 @@
     <string name="boot_to_section">אתחול למדור</string>
     <string name="large_ui">ממשק משתמש גדול</string>
     <string name="video_grid_scale">קנה מידה של רשת הסרטון</string>
+    <string name="home_layout">פריסת מסך הבית</string>
+    <string name="home_layout_cinema">קולנוע</string>
+    <string name="home_layout_large">אריחים גדולים</string>
     <string name="scale_ui">קנה מידה של ממשק המשתמש</string>
     <string name="color_scheme">ערכת צבעים</string>
     <string name="color_scheme_default">ברירת מחדל</string>

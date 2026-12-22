@@ -186,6 +186,8 @@
     <string name="toob_or">أو</string>
     <string name="toob_n_of_m_active">%1$d من %2$d مفعّل</string>
     <string name="toob_continue_watching">تابع المشاهدة</string>
+    <string name="toob_for_you">لك</string>
+    <string name="toob_views">%1$s مشاهدة</string>
     <string name="toob_fullscreen">ملء الشاشة</string>
     <string name="toob_phone_signin_step1">افتح youtube.com/activate واختر حسابك في Google.</string>
     <string name="toob_phone_signin_step2">أدخل هذا الرمز هناك، ثم يكمل TOOB تلقائيًا.</string>

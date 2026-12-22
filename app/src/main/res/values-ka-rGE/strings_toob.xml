@@ -182,6 +182,8 @@
     <string name="toob_or">ან</string>
     <string name="toob_n_of_m_active">%1$d / %2$d ჩართულია</string>
     <string name="toob_continue_watching">ყურების გაგრძელება</string>
+    <string name="toob_for_you">თქვენთვის</string>
+    <string name="toob_views">%1$s ნახვა</string>
     <string name="toob_fullscreen">სრულ ეკრანზე</string>
     <string name="toob_phone_signin_step1">გახსენი youtube.com/activate და აირჩიე შენი Google ანგარიში.</string>
     <string name="toob_phone_signin_step2">შეიყვანე იქ ეს კოდი. TOOB თავად გააგრძელებს.</string>

@@ -15,6 +15,7 @@ import androidx.compose.ui.input.key.Key
 import watch.toob.tv.redesign.data.AccountRepository
 import watch.toob.tv.redesign.data.DetailsRepository
 import watch.toob.tv.redesign.data.FeedRow
+import watch.toob.tv.redesign.data.MetaRepository
 import watch.toob.tv.redesign.data.RowPager
 import watch.toob.tv.redesign.data.SearchRepository
 import watch.toob.tv.redesign.data.Section
@@ -37,6 +38,9 @@ class AppServices(
     val details: DetailsRepository,
     val account: AccountRepository,
     val childMode: () -> Boolean = { false },
+    val largeHome: () -> Boolean = { false },
+    val showShorts: () -> Boolean = { true },
+    val meta: MetaRepository? = null,
     val onPlay: (VideoCard) -> Unit,
 )
 
@@ -49,6 +53,8 @@ class NavState {
 internal class BarControl {
     var ambient by mutableStateOf(DefaultAmbient)
     var ambientSoft by mutableStateOf(true)
+    var ambientCentered by mutableStateOf(false)
+    var away by mutableStateOf(false)
     val dim = mutableFloatStateOf(0f)
     var heroes by mutableIntStateOf(0)
 }

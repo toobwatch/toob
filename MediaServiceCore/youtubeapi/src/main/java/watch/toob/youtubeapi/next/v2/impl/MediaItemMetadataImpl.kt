@@ -223,6 +223,10 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
         return publishedTime
     }
 
+    override fun getPublishedAge(): String? {
+        return publishedDateText
+    }
+
     override fun getVideoId(): String? {
         return videoIdItem
     }

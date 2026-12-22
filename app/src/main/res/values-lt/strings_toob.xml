@@ -184,6 +184,8 @@
     <string name="toob_or">arba</string>
     <string name="toob_n_of_m_active">Įjungta: %1$d iš %2$d</string>
     <string name="toob_continue_watching">Žiūrėti toliau</string>
+    <string name="toob_for_you">Jums</string>
+    <string name="toob_views">%1$s peržiūrų</string>
     <string name="toob_fullscreen">Visas ekranas</string>
     <string name="toob_phone_signin_step1">Atidaryk youtube.com/activate ir pasirink savo „Google“ paskyrą.</string>
     <string name="toob_phone_signin_step2">Įvesk ten šį kodą. TOOB tęs pats.</string>

@@ -181,6 +181,8 @@
     <string name="toob_or">atau</string>
     <string name="toob_n_of_m_active">%1$d daripada %2$d aktif</string>
     <string name="toob_continue_watching">Sambung tonton</string>
+    <string name="toob_for_you">Untuk anda</string>
+    <string name="toob_views">%1$s tontonan</string>
     <string name="toob_fullscreen">Skrin penuh</string>
     <string name="toob_phone_signin_step1">Buka youtube.com/activate dan pilih akaun Google anda.</string>
     <string name="toob_phone_signin_step2">Masukkan kod ini di sana. TOOB akan menyambung sendiri.</string>

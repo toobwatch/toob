@@ -182,6 +182,8 @@
     <string name="toob_or">या</string>
     <string name="toob_n_of_m_active">%2$d में से %1$d चालू</string>
     <string name="toob_continue_watching">देखना जारी रखें</string>
+    <string name="toob_for_you">आपके लिए</string>
+    <string name="toob_views">%1$s बार देखा गया</string>
     <string name="toob_fullscreen">फ़ुल स्क्रीन</string>
     <string name="toob_phone_signin_step1">youtube.com/activate खोलें और अपना Google खाता चुनें।</string>
     <string name="toob_phone_signin_step2">वहाँ यह कोड डालें। इसके बाद TOOB खुद आगे बढ़ जाएगा।</string>

@@ -92,6 +92,9 @@
     <string name="boot_to_section">But ke bahagian</string>
     <string name="large_ui">UI besar</string>
     <string name="video_grid_scale">Skala grid video</string>
+    <string name="home_layout">Susun atur skrin utama</string>
+    <string name="home_layout_cinema">Pawagam</string>
+    <string name="home_layout_large">Jubin besar</string>
     <string name="scale_ui">Skala UI</string>
     <string name="color_scheme">Skema warna</string>
     <string name="color_scheme_default">Lalai</string>

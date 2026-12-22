@@ -181,6 +181,8 @@
     <string name="toob_or">或</string>
     <string name="toob_n_of_m_active">已開啟 %1$d / %2$d</string>
     <string name="toob_continue_watching">繼續觀看</string>
+    <string name="toob_for_you">為你推薦</string>
+    <string name="toob_views">觀看次數：%1$s次</string>
     <string name="toob_fullscreen">全螢幕</string>
     <string name="toob_phone_signin_step1">開啟 youtube.com/activate 並選擇你的 Google 帳戶。</string>
     <string name="toob_phone_signin_step2">在那裡輸入這組代碼，TOOB 會自動繼續。</string>

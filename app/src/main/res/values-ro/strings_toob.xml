@@ -183,6 +183,8 @@
     <string name="toob_or">sau</string>
     <string name="toob_n_of_m_active">%1$d din %2$d active</string>
     <string name="toob_continue_watching">Continuă vizionarea</string>
+    <string name="toob_for_you">Pentru tine</string>
+    <string name="toob_views">%1$s vizionări</string>
     <string name="toob_fullscreen">Ecran complet</string>
     <string name="toob_phone_signin_step1">Deschide youtube.com/activate și alege contul tău Google.</string>
     <string name="toob_phone_signin_step2">Introdu acolo acest cod. TOOB continuă singur.</string>

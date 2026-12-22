@@ -33,6 +33,7 @@ fun HomeScreen(services: AppServices) {
     val nav = remember { NavState() }
     val signedIn = remember(reload, showSignIn) { account.isSignedIn() }
     var childMode by remember { mutableStateOf(services.childMode()) }
+    var largeHome by remember { mutableStateOf(services.largeHome()) }
     var knownAccount by remember { mutableStateOf(account.isSignedIn() to account.accountKey()) }
     val focused = LocalWindowInfo.current.isWindowFocused
     val intro = LocalIntro.current
@@ -45,6 +46,8 @@ fun HomeScreen(services: AppServices) {
     LaunchedEffect(focused) {
         if (!focused) return@LaunchedEffect
         childMode = services.childMode()
+        largeHome = services.largeHome()
+        narrowMargins = largeHome
         val now = account.isSignedIn() to account.accountKey()
         if (now == knownAccount) return@LaunchedEffect
         knownAccount = now
@@ -69,7 +72,7 @@ fun HomeScreen(services: AppServices) {
                     onSkip = { memory.edit().putBoolean("signin_skipped", true).apply(); showSignIn = false },
                 )
             } else {
-                CinemaApp(services, nav, reload, signedIn, childMode, onSignIn = { showSignIn = true })
+                CinemaApp(services, nav, reload, signedIn, childMode, largeHome, onSignIn = { showSignIn = true })
             }
         }
     }

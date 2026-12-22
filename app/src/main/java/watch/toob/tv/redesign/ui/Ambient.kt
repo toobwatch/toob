@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -28,9 +30,10 @@ internal val DefaultAmbient = Color(0xFF3A1014)
 private const val GlowScale = 8
 
 @Composable
-internal fun AmbientLayer(color: Color, soft: Boolean, hidden: () -> Boolean = { false }) {
+internal fun AmbientLayer(color: Color, soft: Boolean, centered: Boolean = false, hidden: () -> Boolean = { false }) {
     val c = animateColorAsState(color, tween(1300), label = "ambColor")
     val a = animateFloatAsState(if (soft) 0f else 1f, tween(800), label = "ambAlpha")
+    val mid = animateFloatAsState(if (centered) 1f else 0f, tween(800), label = "ambCentered")
     Box(
         Modifier
             .fillMaxSize()
@@ -52,20 +55,36 @@ internal fun AmbientLayer(color: Color, soft: Boolean, hidden: () -> Boolean = {
                 val w = size.width
                 val h = size.height
                 val col = c.value
+                val inner = mid.value
+                if (inner > 0.003f) {
+                    glow(col, 0.24f * inner, Offset(w * 0.22f, h * 0.34f), w * 0.474f, h * 0.583f)
+                    glow(col, 0.14f * inner, Offset(w * 0.88f, h * 0.92f), w * 0.4375f, h * 0.519f)
+                }
+                val outer = 1f - inner
+                if (outer <= 0.003f) return@drawBehind
                 drawRect(
                     Brush.radialGradient(
-                        0f to col.copy(alpha = 0.62f), 1f to col.copy(alpha = 0f),
+                        0f to col.copy(alpha = 0.62f * outer), 1f to col.copy(alpha = 0f),
                         center = Offset(w * 0.08f, h * 1.08f), radius = w * 0.56f,
                     )
                 )
                 drawRect(
                     Brush.radialGradient(
-                        0f to col.copy(alpha = 0.30f), 1f to col.copy(alpha = 0f),
+                        0f to col.copy(alpha = 0.30f * outer), 1f to col.copy(alpha = 0f),
                         center = Offset(w * 1.04f, -h * 0.08f), radius = w * 0.40f,
                     )
                 )
             }
     )
+}
+
+private fun DrawScope.glow(color: Color, alpha: Float, center: Offset, radiusX: Float, radiusY: Float) {
+    scale(1f, radiusY / radiusX, pivot = center) {
+        drawCircle(
+            Brush.radialGradient(0f to color.copy(alpha = alpha), 1f to color.copy(alpha = 0f), center = center, radius = radiusX),
+            radius = radiusX, center = center,
+        )
+    }
 }
 
 private val ambientCache = HashMap<String, Color>()

@@ -84,6 +84,9 @@
     <string name="boot_to_section">Indulás a kiválasztott menüvel</string>
     <string name="large_ui">Nagyobb felhasználói felület</string>
     <string name="video_grid_scale">Videó rácsnézet mérete</string>
+    <string name="home_layout">Kezdőképernyő elrendezése</string>
+    <string name="home_layout_cinema">Mozi</string>
+    <string name="home_layout_large">Nagy csempék</string>
     <string name="scale_ui">Felhasználói felület mérete</string>
     <string name="color_scheme">Színséma</string>
     <string name="color_scheme_default">Alapértelmezett</string>

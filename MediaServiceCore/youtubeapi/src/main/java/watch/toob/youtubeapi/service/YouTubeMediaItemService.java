@@ -143,6 +143,11 @@ public class YouTubeMediaItemService implements MediaItemService {
     }
 
     @Override
+    public Observable<MediaItemMetadata> getPreviewObserve(String videoId) {
+        return RxHelper.fromCallable(() -> getWatchNextService().getPreview(videoId));
+    }
+
+    @Override
     public Observable<MediaItemMetadata> getMetadataObserve(String videoId, String playlistId, int playlistIndex, String playlistParams) {
         return RxHelper.fromCallable(() -> getMetadata(videoId, playlistId, playlistIndex, playlistParams));
     }

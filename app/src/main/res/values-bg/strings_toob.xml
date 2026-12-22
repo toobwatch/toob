@@ -182,6 +182,8 @@
     <string name="toob_or">или</string>
     <string name="toob_n_of_m_active">%1$d от %2$d са включени</string>
     <string name="toob_continue_watching">Продължи гледането</string>
+    <string name="toob_for_you">За вас</string>
+    <string name="toob_views">%1$s показвания</string>
     <string name="toob_fullscreen">На цял екран</string>
     <string name="toob_phone_signin_step1">Отвори youtube.com/activate и избери акаунта си в Google.</string>
     <string name="toob_phone_signin_step2">Въведи там този код. TOOB продължава сам.</string>

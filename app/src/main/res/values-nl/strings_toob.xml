@@ -182,6 +182,8 @@
     <string name="toob_or">of</string>
     <string name="toob_n_of_m_active">%1$d van %2$d aan</string>
     <string name="toob_continue_watching">Verder kijken</string>
+    <string name="toob_for_you">Voor jou</string>
+    <string name="toob_views">%1$s weergaven</string>
     <string name="toob_fullscreen">Volledig scherm</string>
     <string name="toob_phone_signin_step1">Open youtube.com/activate en kies je Google-account.</string>
     <string name="toob_phone_signin_step2">Voer daar deze code in. TOOB gaat daarna vanzelf verder.</string>

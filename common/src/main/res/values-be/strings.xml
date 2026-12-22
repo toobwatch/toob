@@ -92,6 +92,9 @@
     <string name="boot_to_section">Стартавы раздзел</string>
     <string name="large_ui">Вялікі інтэрфейс</string>
     <string name="video_grid_scale">Маштаб сеткі відэа</string>
+    <string name="home_layout">Выгляд галоўнага экрана</string>
+    <string name="home_layout_cinema">Кіно</string>
+    <string name="home_layout_large">Вялікія карткі</string>
     <string name="scale_ui">Маштаб інтэрфейсу</string>
     <string name="color_scheme">Колеравая схема</string>
     <string name="color_scheme_default">Прадвызначаная</string>

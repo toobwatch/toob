@@ -181,6 +181,8 @@
     <string name="toob_or">또는</string>
     <string name="toob_n_of_m_active">%2$d개 중 %1$d개 켜짐</string>
     <string name="toob_continue_watching">이어보기</string>
+    <string name="toob_for_you">맞춤 동영상</string>
+    <string name="toob_views">조회수 %1$s회</string>
     <string name="toob_fullscreen">전체 화면</string>
     <string name="toob_phone_signin_step1">youtube.com/activate를 열고 Google 계정을 선택하세요.</string>
     <string name="toob_phone_signin_step2">거기에 이 코드를 입력하세요. 이후에는 TOOB가 알아서 진행해요.</string>

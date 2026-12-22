@@ -181,6 +181,8 @@
     <string name="toob_or">hoặc</string>
     <string name="toob_n_of_m_active">Bật %1$d/%2$d</string>
     <string name="toob_continue_watching">Xem tiếp</string>
+    <string name="toob_for_you">Dành cho bạn</string>
+    <string name="toob_views">%1$s lượt xem</string>
     <string name="toob_fullscreen">Toàn màn hình</string>
     <string name="toob_phone_signin_step1">Mở youtube.com/activate và chọn tài khoản Google của bạn.</string>
     <string name="toob_phone_signin_step2">Nhập mã này ở đó. TOOB sẽ tự động làm tiếp.</string>

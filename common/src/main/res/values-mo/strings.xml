@@ -84,6 +84,9 @@
     <string name="boot_to_section">Boot to section</string>
     <string name="large_ui">Large UI</string>
     <string name="video_grid_scale">Video grid scale</string>
+    <string name="home_layout">Aspectul ecranului principal</string>
+    <string name="home_layout_cinema">Cinema</string>
+    <string name="home_layout_large">Carduri mari</string>
     <string name="scale_ui">UI scale</string>
     <string name="color_scheme">Color scheme</string>
     <string name="color_scheme_default">Default</string>

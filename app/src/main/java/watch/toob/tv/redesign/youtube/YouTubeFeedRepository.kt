@@ -18,6 +18,7 @@ import watch.toob.common.misc.DeviceKind
 import watch.toob.tv.redesign.data.DetailsRepository
 import watch.toob.tv.redesign.data.FeedRepository
 import watch.toob.tv.redesign.data.FeedRow
+import watch.toob.tv.redesign.data.MetaRepository
 import watch.toob.tv.redesign.data.PlaybackLauncher
 import watch.toob.tv.redesign.data.SearchRepository
 import watch.toob.tv.redesign.data.Section
@@ -39,6 +40,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import watch.toob.tv.redesign.data.RowPager
 
 private typealias GroupsSource = Pair<String, () -> Observable<List<MediaGroup>>>
@@ -47,7 +50,7 @@ class YouTubeFeedRepository(
     private val context: Context,
     private val content: ContentService = YouTubeServiceManager.instance().contentService,
     private val mediaItemService: MediaItemService = YouTubeServiceManager.instance().mediaItemService,
-) : FeedRepository, DetailsRepository, SectionsRepository, SearchRepository, RowPager {
+) : FeedRepository, DetailsRepository, SectionsRepository, SearchRepository, RowPager, MetaRepository {
 
     private val mediaItems: MutableMap<String, MediaItem> = java.util.Collections.synchronizedMap(
         object : LinkedHashMap<String, MediaItem>(256, 0.75f, true) {
@@ -87,6 +90,30 @@ class YouTubeFeedRepository(
         val disposable = content.continueGroupObserve(group).subscribe(
             { page -> if (cont.isActive) cont.resume(page) },
             { error -> Log.w(TAG, "more for $title failed: ${error.message}"); if (cont.isActive) cont.resume(null) },
+            { if (cont.isActive) cont.resume(null) },
+        )
+        cont.invokeOnCancellation { disposable.dispose() }
+    }
+
+    private val metas: MutableMap<String, String> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, String>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 500
+        }
+    )
+    private val metaSlots = Semaphore(META_PARALLEL)
+
+    override suspend fun meta(card: VideoCard): String? {
+        metas[card.videoId]?.let { return it }
+        return metaSlots.withPermit { metas[card.videoId] ?: loadMeta(card.videoId)?.also { metas[card.videoId] = it } }
+    }
+
+    private suspend fun loadMeta(videoId: String): String? = suspendCancellableCoroutine { cont ->
+        val disposable = mediaItemService.getPreviewObserve(videoId).subscribe(
+            { meta ->
+                val text = listOfNotNull(meta?.viewCount, meta?.publishedAge).filter { it.isNotBlank() }.joinToString(SEPARATOR)
+                if (cont.isActive) cont.resume(text.ifBlank { null })
+            },
+            { error -> Log.w(TAG, "meta failed: ${error.message}"); if (cont.isActive) cont.resume(null) },
             { if (cont.isActive) cont.resume(null) },
         )
         cont.invokeOnCancellation { disposable.dispose() }
@@ -309,6 +336,7 @@ class YouTubeFeedRepository(
     private companion object {
         const val TAG = "FeedRepository"
         const val SEPARATOR = " · "
+        const val META_PARALLEL = 2
         val META_WORDS = listOf("Aufruf", "view", "Zuschauer", "watching", "vor ", " ago", "Abonnent", "subscriber", "조회수", "hace ", "il y a", "há ")
         val COUNT_FIRST = Regex("""^\d[\d.,\s]*\p{L}*[.]?\s+\p{L}""")
         val LIKES = Regex("""^([\d.,]+)\s*([KMBkmb]?)$""")

@@ -86,6 +86,9 @@
     <string name="boot_to_section">앱 시작시 섹션</string>
     <string name="large_ui">큰 UI</string>
     <string name="video_grid_scale">동영상 격자 크기</string>
+    <string name="home_layout">홈 화면 레이아웃</string>
+    <string name="home_layout_cinema">시네마</string>
+    <string name="home_layout_large">큰 타일</string>
     <string name="scale_ui">UI 크기</string>
     <string name="color_scheme">색 구성</string>
     <string name="color_scheme_default">기본</string>

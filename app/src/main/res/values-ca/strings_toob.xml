@@ -183,6 +183,8 @@
     <string name="toob_or">o</string>
     <string name="toob_n_of_m_active">%1$d de %2$d actius</string>
     <string name="toob_continue_watching">Continua mirant</string>
+    <string name="toob_for_you">Per a tu</string>
+    <string name="toob_views">%1$s visualitzacions</string>
     <string name="toob_fullscreen">Pantalla completa</string>
     <string name="toob_phone_signin_step1">Obre youtube.com/activate i tria el teu compte de Google.</string>
     <string name="toob_phone_signin_step2">Introdueix-hi aquest codi. TOOB continuarà sol.</string>

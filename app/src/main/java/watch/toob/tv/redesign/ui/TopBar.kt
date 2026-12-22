@@ -39,6 +39,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Brush
@@ -55,7 +56,8 @@ import androidx.tv.material3.Text
 internal class BarItem(val label: String, val icon: ImageVector?, val gapBefore: Boolean = false, val tip: Boolean = false)
 
 @Composable
-internal fun TopBar(items: List<BarItem>, selected: Int, focused: Int, solid: Boolean, dim: State<Float>, tipHidden: Boolean = false) {
+internal fun TopBar(items: List<BarItem>, selected: Int, focused: Int, solid: Boolean, dim: State<Float>, tipHidden: Boolean = false, away: Boolean = false) {
+    val gone = animateFloatAsState(if (away && focused < 0) 1f else 0f, tween(380, easing = Smooth), label = "barAway")
     val grad = animateFloatAsState(if (solid || focused >= 0) 1f else 0f, tween(450), label = "barGrad")
     val enter = remember { Animatable(0f) }
     val intro = LocalIntro.current
@@ -66,8 +68,8 @@ internal fun TopBar(items: List<BarItem>, selected: Int, focused: Int, solid: Bo
             .height(60.dp)
             .graphicsLayer {
                 val d = if (focused >= 0) 0f else dim.value.coerceIn(0f, 1f)
-                alpha = enter.value * (1f - 0.65f * d)
-                translationY = -7.dp.toPx() * d - (1f - enter.value) * 15.dp.toPx()
+                alpha = enter.value * (1f - 0.65f * d) * (1f - gone.value)
+                translationY = -7.dp.toPx() * d - 24.dp.toPx() * gone.value - (1f - enter.value) * 15.dp.toPx()
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             }
     ) {
@@ -134,10 +136,10 @@ private fun BarItems(items: List<BarItem>, selected: Int, focused: Int, tipHidde
     }
 }
 
-internal val BrandStart = 44.dp
-internal val BrandTop = 12.dp
-private val BarStart = 165.dp
-private val BarEnd = 60.dp
+internal val BrandStart get() = if (narrowMargins) 38.dp else 44.dp
+internal val BrandTop get() = if (narrowMargins) 6.dp else 12.dp
+private val BarStart get() = if (narrowMargins) 152.dp else 165.dp
+private val BarEnd get() = if (narrowMargins) 36.dp else 60.dp
 private val BarRowTop = 15.dp
 private val BarRowHeight = 30.dp
 
@@ -177,14 +179,14 @@ private fun BarItemView(item: BarItem, selected: Boolean, focused: Boolean, modi
                 alpha = 0.58f + 0.42f * maxOf(f.value, sel.value)
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             }
-            .padding(horizontal = 13.dp),
+            .padding(horizontal = if (narrowMargins) 14.dp else 13.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (item.icon != null) {
             Icon(item.icon, item.label, tint = Color.White, modifier = Modifier.size(17.dp))
         } else {
             Text(
-                item.label, color = Color.White, fontSize = 14.5.sp,
+                item.label, color = Color.White, fontSize = if (narrowMargins) 15.sp else 14.5.sp, letterSpacing = if (narrowMargins) 0.sp else TextUnit.Unspecified, fontFamily = if (narrowMargins) TightInter else null,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false,
             )
         }

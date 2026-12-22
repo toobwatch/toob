@@ -86,6 +86,9 @@
     <string name="boot_to_section">Pokreni u odjeljku</string>
     <string name="large_ui">Veliko korisničko sučelje</string>
     <string name="video_grid_scale">Razmjer video mreže</string>
+    <string name="home_layout">Izgled početnog zaslona</string>
+    <string name="home_layout_cinema">Kino</string>
+    <string name="home_layout_large">Velike pločice</string>
     <string name="scale_ui">Razmjer korisničkog sučelja</string>
     <string name="color_scheme">Shema boje</string>
     <string name="color_scheme_default">Zadana</string>

@@ -71,7 +71,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 internal val Smooth = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
-internal val StartX = 60.dp
+internal var narrowMargins by mutableStateOf(false)
+internal val StartX get() = if (narrowMargins) 48.dp else 60.dp
 private val CardW = 158.dp
 private val CardH = 89.dp
 private val Gap = 13.dp

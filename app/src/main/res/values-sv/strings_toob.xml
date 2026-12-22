@@ -182,6 +182,8 @@
     <string name="toob_or">eller</string>
     <string name="toob_n_of_m_active">%1$d av %2$d på</string>
     <string name="toob_continue_watching">Fortsätt titta</string>
+    <string name="toob_for_you">För dig</string>
+    <string name="toob_views">%1$s visningar</string>
     <string name="toob_fullscreen">Helskärm</string>
     <string name="toob_phone_signin_step1">Öppna youtube.com/activate och välj ditt Google-konto.</string>
     <string name="toob_phone_signin_step2">Ange koden där. TOOB fortsätter av sig själv.</string>

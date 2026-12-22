@@ -84,6 +84,9 @@
     <string name="boot_to_section">Käivitamisel kuvatav jaotis</string>
     <string name="large_ui">Suurendatud kasutajaliides</string>
     <string name="video_grid_scale">Video ruudustiku skaala</string>
+    <string name="home_layout">Avakuva paigutus</string>
+    <string name="home_layout_cinema">Kino</string>
+    <string name="home_layout_large">Suured paanid</string>
     <string name="scale_ui">Kasutajaliidese skaala</string>
     <string name="color_scheme">Värviskeem</string>
     <string name="color_scheme_default">Vaikimisi</string>

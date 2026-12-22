@@ -91,6 +91,9 @@
     <string name="boot_to_section">Avsnitt vid start</string>
     <string name="large_ui">Stort användargränssnitt</string>
     <string name="video_grid_scale">Skala för videorutnät</string>
+    <string name="home_layout">Startskärmens layout</string>
+    <string name="home_layout_cinema">Bio</string>
+    <string name="home_layout_large">Stora rutor</string>
     <string name="scale_ui">Skala för användargränssnitt</string>
     <string name="color_scheme">Färgschema</string>
     <string name="color_scheme_default">Standard</string>

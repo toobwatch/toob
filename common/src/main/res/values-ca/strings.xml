@@ -86,6 +86,9 @@
     <string name="boot_to_section">Arrencada a la secció</string>
     <string name="large_ui">Interfície d\'usuari gran</string>
     <string name="video_grid_scale">Escala de graella de vídeo</string>
+    <string name="home_layout">Disseny de la pantalla d’inici</string>
+    <string name="home_layout_cinema">Cinema</string>
+    <string name="home_layout_large">Targetes grans</string>
     <string name="scale_ui">	escala de la IU</string>
     <string name="color_scheme">Esquema de colors</string>
     <string name="color_scheme_default">Per defecte</string>

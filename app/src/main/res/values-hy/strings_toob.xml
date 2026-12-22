@@ -182,6 +182,8 @@
     <string name="toob_or">կամ</string>
     <string name="toob_n_of_m_active">%1$d-ից %2$d միացված է</string>
     <string name="toob_continue_watching">Շարունակել դիտումը</string>
+    <string name="toob_for_you">Ձեզ համար</string>
+    <string name="toob_views">%1$s դիտում</string>
     <string name="toob_fullscreen">Լրիվ էկրան</string>
     <string name="toob_phone_signin_step1">Բացիր youtube.com/activate-ը և ընտրիր քո Google հաշիվը։</string>
     <string name="toob_phone_signin_step2">Մուտքագրիր այս կոդը այնտեղ։ TOOB-ն ինքը կշարունակի։</string>

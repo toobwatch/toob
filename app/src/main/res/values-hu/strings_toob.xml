@@ -182,6 +182,8 @@
     <string name="toob_or">vagy</string>
     <string name="toob_n_of_m_active">%1$d / %2$d bekapcsolva</string>
     <string name="toob_continue_watching">Folytatás</string>
+    <string name="toob_for_you">Neked</string>
+    <string name="toob_views">%1$s megtekintés</string>
     <string name="toob_fullscreen">Teljes képernyő</string>
     <string name="toob_phone_signin_step1">Nyisd meg a youtube.com/activate oldalt, és válaszd ki a Google-fiókodat.</string>
     <string name="toob_phone_signin_step2">Írd be ott ezt a kódot. A TOOB magától folytatja.</string>
