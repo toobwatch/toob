@@ -13,6 +13,7 @@ import watch.toob.mediaserviceinterfaces.ServiceManager;
 import watch.toob.mediaserviceinterfaces.SignInService;
 import watch.toob.sharedutils.mylogger.Log;
 import watch.toob.sharedutils.rx.RxHelper;
+import watch.toob.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import watch.toob.youtubeapi.app.AppService;
 import watch.toob.youtubeapi.app.PoTokenGate;
 import watch.toob.youtubeapi.app.ReloadPlaybackGate;
@@ -134,6 +135,11 @@ public class YouTubeServiceManager implements ServiceManager {
     @Override
     public void allowRestrictedVideos(boolean allow) {
         FormatInfoWrapper.allowRestrictedVideos(allow);
+    }
+
+    @Override
+    public MediaItemFormatInfo prefetchFormatInfo(String videoId) {
+        return FormatInfoWrapper.prefetch(videoId);
     }
 
     @NonNull

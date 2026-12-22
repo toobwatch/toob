@@ -1,5 +1,7 @@
 package watch.toob.mediaserviceinterfaces;
 
+import watch.toob.mediaserviceinterfaces.data.MediaItemFormatInfo;
+
 public interface ServiceManager {
     SignInService getSignInService();
     RemoteControlService getRemoteControlService();
@@ -17,4 +19,5 @@ public interface ServiceManager {
     void switchNextSubsFormat();
     void reloadPlayerResponse(String videoId, String reloadPlaybackToken);
     void allowRestrictedVideos(boolean allow);
+    MediaItemFormatInfo prefetchFormatInfo(String videoId);
 }

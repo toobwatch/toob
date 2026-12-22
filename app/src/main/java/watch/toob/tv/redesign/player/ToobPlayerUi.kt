@@ -49,6 +49,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         private const val PILL_EXIT_MS = 450L
         private const val BUFFERING_DELAY_MS = 500L
         private const val START_LOAD_TIMEOUT_MS = 25_000L
+        private const val LOADING_POLL_MS = 50L
         private const val SUGGESTIONS_DEBOUNCE_MS = 200L
         private const val RETURN_TO_CONTROLS_DELAY_MS = 400L
         private const val NO_DIALOG_RETURN_DELAY_MS = 2_500L
@@ -116,7 +117,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         override fun run() {
             if (released) return
             tick()
-            handler.postDelayed(this, if (touch || state.visible || state.startLoading || state.buffering || state.pill != null || state.endCard) 250L else 500L)
+            handler.postDelayed(this, if (state.startLoading) LOADING_POLL_MS else if (touch || state.visible || state.buffering || state.pill != null || state.endCard) 250L else 500L)
         }
     }
     private val suggestionsRunnable = Runnable { refreshSuggestions() }
@@ -191,6 +192,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
             state.waiting = false
             state.aspect = 16f / 9f
             loadStartedAt = SystemClock.uptimeMillis()
+            watchLoading()
             state.buffering = false
             state.pauseOverlay = false
             state.scrubMs = -1
@@ -358,7 +360,13 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         if (show && !state.startLoading && state.durationMs <= 0L && fragment.toobPlaybackState == Player.STATE_IDLE) {
             state.startLoading = true
             loadStartedAt = SystemClock.uptimeMillis()
+            watchLoading()
         }
+    }
+
+    private fun watchLoading() {
+        handler.removeCallbacks(pollRunnable)
+        handler.postDelayed(pollRunnable, LOADING_POLL_MS)
     }
 
     fun onFocusRelated(video: Video?) {

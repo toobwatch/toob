@@ -1,5 +1,6 @@
 package watch.toob.common.app.models.playback.controllers;
 
+import android.content.Context;
 import android.os.Build.VERSION;
 
 import watch.toob.mediaserviceinterfaces.MediaItemService;
@@ -18,6 +19,7 @@ import watch.toob.common.app.models.data.Video;
 import watch.toob.common.app.models.data.VideoGroup;
 import watch.toob.common.app.models.playback.BasePlayerController;
 import watch.toob.common.app.models.playback.manager.PlayerConstants;
+import watch.toob.common.exoplayer.other.ConnectionWarmer;
 import watch.toob.common.exoplayer.selector.AudioLanguageLearner;
 import watch.toob.common.app.presenters.AppDialogPresenter;
 import watch.toob.common.app.presenters.dialogs.VideoActionPresenter;
@@ -90,6 +92,7 @@ public class VideoLoaderController extends BasePlayerController {
             loadVideo(item);
         } else {
             mPendingVideo = item;
+            prefetchFormatInfo(item);
         }
     }
 
@@ -241,6 +244,24 @@ public class VideoLoaderController extends BasePlayerController {
                 Utils.postDelayed(mMetadataSync, 1_000);
             }
         }
+    }
+
+    private void prefetchFormatInfo(Video video) {
+        if (video.videoId == null) {
+            return;
+        }
+
+        ServiceManager service = YouTubeServiceManager.instance();
+        service.allowRestrictedVideos(!getGeneralData().isChildModeEnabled());
+        Context context = getContext() != null ? getContext().getApplicationContext() : null;
+        String videoId = video.videoId;
+        RxHelper.runAsync(() -> {
+            MediaItemFormatInfo formatInfo = service.prefetchFormatInfo(videoId);
+
+            if (formatInfo != null && !formatInfo.isUnplayable()) {
+                ConnectionWarmer.warmUp(context, formatInfo.getServerAbrStreamingUrl());
+            }
+        });
     }
 
     private void loadFormatInfo(Video video) {

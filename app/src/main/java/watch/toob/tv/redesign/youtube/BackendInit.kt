@@ -4,6 +4,7 @@ import android.content.Context
 import watch.toob.sharedutils.prefs.GlobalPreferences
 import watch.toob.sharedutils.rx.RxHelper
 import watch.toob.common.app.models.playback.service.VideoStateService
+import watch.toob.common.exoplayer.other.ConnectionWarmer
 import watch.toob.common.prefs.GeneralData
 import watch.toob.common.proxy.ProxyManager
 import watch.toob.youtubeapi.service.YouTubeServiceManager
@@ -24,6 +25,7 @@ object BackendInit {
             }
             VideoStateService.instance(app)
             Thread { YouTubeServiceManager.instance().warmUpCacheIfNeeded() }.start()
+            Thread { ConnectionWarmer.prepare(app) }.start()
             done = true
         }
     }

@@ -12,6 +12,7 @@ object CronetManager {
     private var engine: CronetEngine? = null
 
     @JvmStatic
+    @Synchronized
     fun getEngine(context: Context): CronetEngine? {
         if (engine == null) {
 

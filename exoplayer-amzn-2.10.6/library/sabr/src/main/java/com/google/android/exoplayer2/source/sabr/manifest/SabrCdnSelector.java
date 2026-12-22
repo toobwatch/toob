@@ -14,6 +14,8 @@ import java.util.List;
 final class SabrCdnSelector {
     private final List<String> candidateUrls = new ArrayList<>();
     private int selectedIndex;
+    private int alternateIndex = -1;
+    private boolean isAlternateRequested;
 
     public SabrCdnSelector(@Nullable String initialUrl) {
         if (initialUrl == null) {
@@ -50,7 +52,9 @@ final class SabrCdnSelector {
             return true;
         }
 
-        GoogleVideoHosts.markNetworkFailed(failedUrl);
+        if (alternateIndex != selectedIndex + 1) {
+            GoogleVideoHosts.markNetworkFailed(failedUrl);
+        }
 
         if (selectedIndex + 1 >= candidateUrls.size()) {
             // The last one failed too: with every host failed, the next selection starts again from the first (see
@@ -62,6 +66,23 @@ final class SabrCdnSelector {
 
         selectedIndex++;
         return true;
+    }
+
+    public synchronized boolean needsAlternate(@Nullable String failedUrl) {
+        return !isAlternateRequested && !candidateUrls.isEmpty() && findCandidateIndex(failedUrl) == selectedIndex;
+    }
+
+    public synchronized void setAlternate(@Nullable String failedUrl, @Nullable String alternateUrl) {
+        if (!needsAlternate(failedUrl)) {
+            return;
+        }
+
+        isAlternateRequested = true;
+
+        if (GoogleVideoHosts.getHost(alternateUrl) != null && findCandidateIndex(alternateUrl) < 0) {
+            alternateIndex = selectedIndex + 1;
+            candidateUrls.add(alternateIndex, alternateUrl);
+        }
     }
 
     private void skipFailedNetworks() {

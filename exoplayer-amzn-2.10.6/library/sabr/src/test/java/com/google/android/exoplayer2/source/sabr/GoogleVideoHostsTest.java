@@ -114,4 +114,16 @@ public class GoogleVideoHostsTest {
         assertFalse(GoogleVideoHosts.isNetworkFailed("https://redirector.googlevideo.com/videoplayback"));
         assertFalse(GoogleVideoHosts.isNetworkFailed("https://example.com/videoplayback"));
     }
+
+    @Test
+    public void alternateMustBeAnotherSecureVideoHost() {
+        String alternate = "https://rr1---sn-b.googlevideo.com/videoplayback?id=1";
+
+        assertEquals(alternate, GoogleVideoRedirector.acceptAlternate(URL, alternate));
+        assertNull(GoogleVideoRedirector.acceptAlternate(URL, URL));
+        assertNull(GoogleVideoRedirector.acceptAlternate(URL, null));
+        assertNull(GoogleVideoRedirector.acceptAlternate(URL, "http://rr1---sn-b.googlevideo.com/videoplayback"));
+        assertNull(GoogleVideoRedirector.acceptAlternate(URL, "https://rr1---sn-b.example.com/videoplayback"));
+        assertNull(GoogleVideoRedirector.acceptAlternate(URL, "https://redirector.googlevideo.com/videoplayback"));
+    }
 }

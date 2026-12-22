@@ -6,6 +6,7 @@ import watch.toob.sharedutils.helpers.Helpers;
 import watch.toob.sharedutils.mylogger.Log;
 import watch.toob.youtubeapi.common.helpers.AppClient;
 import watch.toob.googlecommon.common.helpers.RetrofitHelper;
+import watch.toob.googlecommon.common.locale.LocaleManager;
 import watch.toob.youtubeapi.service.internal.MediaServiceData;
 import watch.toob.youtubeapi.innertube.initialresponse.InitialResponseService;
 import watch.toob.youtubeapi.innertube.ytcfg.YtCfgService;
@@ -28,7 +29,6 @@ public class VideoInfoService extends VideoInfoServiceBase {
     private static VideoInfoService sInstance;
     private final VideoInfoApi mVideoInfoApi;
     private boolean mUseAuth;
-    private List<TranslationLanguage> mCachedTranslationLanguages;
     private int mTranslationLanguagesAttempts;
     private boolean mIsRestrictedVideosAllowed = true;
 
@@ -188,7 +188,10 @@ public class VideoInfoService extends VideoInfoServiceBase {
         if (needMoreSubtitles(result)) {
             Log.d(TAG, "Enable full list of auto generated subtitles...");
 
-            if (mCachedTranslationLanguages == null && mTranslationLanguagesAttempts < 2) {
+            String locale = LocaleManager.instance().getLanguage();
+            List<TranslationLanguage> languages = getData().getSubtitleLanguages(locale);
+
+            if (languages == null && mTranslationLanguagesAttempts < 2) {
                 mTranslationLanguagesAttempts++;
                 mUseAuth = false;
                 VideoInfo webInfo = null;
@@ -198,12 +201,13 @@ public class VideoInfoService extends VideoInfoServiceBase {
                     e.printStackTrace();
                 }
                 if (webInfo != null && webInfo.getTranslationLanguages() != null && !webInfo.getTranslationLanguages().isEmpty()) {
-                    mCachedTranslationLanguages = webInfo.getTranslationLanguages();
+                    languages = webInfo.getTranslationLanguages();
+                    getData().setSubtitleLanguages(locale, languages);
                 }
             }
 
-            if (mCachedTranslationLanguages != null) {
-                result.setTranslationLanguages(mCachedTranslationLanguages);
+            if (languages != null) {
+                result.setTranslationLanguages(languages);
             }
         }
 

@@ -286,7 +286,7 @@ public final class CronetDataSourceFactory extends BaseFactory {
       boolean resetTimeoutOnRedirects,
       String userAgent) {
     this(cronetEngineWrapper, executor, contentTypePredicate, transferListener,
-        DEFAULT_CONNECT_TIMEOUT_MILLIS, DEFAULT_READ_TIMEOUT_MILLIS, resetTimeoutOnRedirects,
+        connectTimeoutMs, readTimeoutMs, resetTimeoutOnRedirects,
         new DefaultHttpDataSourceFactory(userAgent, transferListener, connectTimeoutMs,
             readTimeoutMs, resetTimeoutOnRedirects));
   }

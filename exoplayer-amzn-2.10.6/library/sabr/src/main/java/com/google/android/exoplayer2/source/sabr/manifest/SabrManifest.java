@@ -8,6 +8,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
+import com.google.android.exoplayer2.source.sabr.GoogleVideoRedirector;
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.Format;
 import com.google.android.exoplayer2.offline.FilterableManifest;
@@ -116,6 +117,7 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
      * The streams' session: replaced when they're fetched again (see refreshSession, requestSessionRefresh)
      */
     private SabrCdnSelector cdnSelector;
+    private final Object alternateLock = new Object();
     private volatile String videoPlaybackUstreamerConfig;
     private volatile String poToken;
     private final ClientInfo clientInfo;
@@ -345,6 +347,20 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         }
 
         return true;
+    }
+
+    public void findAlternateCdn(String failedUrl) {
+        synchronized (alternateLock) {
+            SabrCdnSelector selector;
+
+            synchronized (this) {
+                selector = cdnSelector;
+            }
+
+            if (selector.needsAlternate(failedUrl)) {
+                selector.setAlternate(failedUrl, GoogleVideoRedirector.findAlternateUrl(selector.getCurrentUrl()));
+            }
+        }
     }
 
     public synchronized void setSessionRefresher(@Nullable SessionRefresher refresher) {

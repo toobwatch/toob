@@ -180,4 +180,38 @@ public class SabrCdnSelectorTest {
 
         assertEquals(other, new SabrCdnSelector(other).getCurrentUrl());
     }
+
+    @Test
+    public void alternateHostIsUsedBeforeTheFvipHostAndKeepsTheNetworkUsable() {
+        String alternate = "https://rr1---sn-alternate.googlevideo.com/videoplayback?fvip=4&sig=signed";
+        SabrCdnSelector selector = new SabrCdnSelector(PRIMARY_URL);
+
+        assertTrue(selector.needsAlternate(PRIMARY_URL + "&rn=0"));
+        selector.setAlternate(PRIMARY_URL + "&rn=0", alternate);
+        assertFalse(selector.needsAlternate(PRIMARY_URL + "&rn=1"));
+
+        assertTrue(selector.maybeAdvance(PRIMARY_URL));
+        assertEquals(alternate, selector.getCurrentUrl());
+        assertFalse(GoogleVideoHosts.isNetworkFailed(PRIMARY_URL));
+        assertTrue(selector.maybeAdvance(PRIMARY_URL));
+        assertEquals(alternate, selector.getCurrentUrl());
+
+        assertTrue(selector.maybeAdvance(alternate));
+        assertEquals(FALLBACK_URL, selector.getCurrentUrl());
+    }
+
+    @Test
+    public void missingAlternateKeepsTheFvipHost() {
+        SabrCdnSelector selector = new SabrCdnSelector(PRIMARY_URL);
+        selector.setAlternate(PRIMARY_URL, null);
+
+        assertTrue(selector.maybeAdvance(PRIMARY_URL));
+        assertEquals(FALLBACK_URL, selector.getCurrentUrl());
+        assertTrue(GoogleVideoHosts.isNetworkFailed(PRIMARY_URL));
+    }
+
+    @Test
+    public void unrelatedHostNeedsNoAlternate() {
+        assertFalse(new SabrCdnSelector(PRIMARY_URL).needsAlternate("https://www.youtube.com/api/timedtext"));
+    }
 }

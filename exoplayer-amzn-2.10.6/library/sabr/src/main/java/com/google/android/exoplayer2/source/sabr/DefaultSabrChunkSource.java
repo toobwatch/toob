@@ -64,6 +64,7 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
     public static final class Factory implements SabrChunkSource.Factory {
 
         private final DataSource.Factory dataSourceFactory;
+        @Nullable private final DataSource.Factory startDataSourceFactory;
         private final int maxSegmentsPerLoad;
 
         public Factory(DataSource.Factory dataSourceFactory) {
@@ -71,7 +72,12 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         }
 
         public Factory(DataSource.Factory dataSourceFactory, int maxSegmentsPerLoad) {
+            this(dataSourceFactory, null, maxSegmentsPerLoad);
+        }
+
+        public Factory(DataSource.Factory dataSourceFactory, @Nullable DataSource.Factory startDataSourceFactory, int maxSegmentsPerLoad) {
             this.dataSourceFactory = dataSourceFactory;
+            this.startDataSourceFactory = startDataSourceFactory;
             this.maxSegmentsPerLoad = maxSegmentsPerLoad;
         }
 
@@ -89,6 +95,9 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
                 @Nullable PlayerTrackEmsgHandler playerEmsgHandler,
                 @Nullable TransferListener transferListener) {
             DataSource dataSource = dataSourceFactory.createDataSource();
+            if (!manifest.isLive()) {
+                dataSource = new StallAwareDataSource(dataSource, manifest);
+            }
             if (transferListener != null) {
                 dataSource.addTransferListener(transferListener);
             }
@@ -106,6 +115,13 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
                     closedCaptionFormats,
                     playerEmsgHandler);
             source.enableLivePrefetch(dataSourceFactory, transferListener);
+            if (startDataSourceFactory != null && !manifest.isLive()) {
+                DataSource startDataSource = new StallAwareDataSource(startDataSourceFactory.createDataSource(), manifest);
+                if (transferListener != null) {
+                    startDataSource.addTransferListener(transferListener);
+                }
+                source.startDataSource = startDataSource;
+            }
             return source;
         }
 
@@ -133,6 +149,7 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
     private final int[] adaptationSetIndices;
     private final int trackType;
     private final DataSource dataSource;
+    @Nullable private DataSource startDataSource;
     private final long elapsedRealtimeOffsetMs;
     private final int maxSegmentsPerLoad;
     @Nullable private final PlayerTrackEmsgHandler playerTrackEmsgHandler;
@@ -428,7 +445,7 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
             //if (pendingInitializationUri != null || pendingIndexUri != null) {
             if (pendingInitializationUri != null) {
                 // We have initialization and/or index requests to make.
-                out.chunk = newInitializationChunk(representationHolder, dataSource,
+                out.chunk = newInitializationChunk(representationHolder, startDataSource != null ? startDataSource : dataSource,
                         trackSelection.getSelectedFormat(), trackSelection.getSelectionReason(),
                         trackSelection.getSelectionData(), pendingInitializationUri, pendingIndexUri);
                 return;
@@ -570,6 +587,9 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         // FIX: the connection broke in the middle of the response, which ended the chunk early (see
         // SabrFragmentedMp4Adapter, SabrMatroskaAdapter). A media network that stalls is left as after a failed load.
         IOException responseError = sabrStream != null ? sabrStream.pollResponseError() : null;
+        if (responseError != null || !(chunk instanceof InitializationChunk)) {
+            startDataSource = null;
+        }
         if (responseError != null && isEndpointConnectionFailure(chunk, responseError)
                 && manifest.maybeUseNextCdn(chunk.dataSpec.uri.toString())) {
             Log.w(TAG, "Requesting the rest of the segment on an alternate media network");
@@ -579,6 +599,7 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
     @Override
     public boolean onChunkLoadError(Chunk chunk, boolean cancelable, Exception e, long blacklistDurationMs) {
         Throwable cause = e.getCause();
+        startDataSource = null;
 
         if (cause instanceof BrokenResponseError) {
             // What the response was, told with the error (T33S5T0B: a part id of 109 where the response began): its type, and whether it
@@ -923,7 +944,7 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         }
     }
 
-    private static boolean hasCause(Throwable error, Class<? extends Throwable> type) {
+    static boolean hasCause(Throwable error, Class<? extends Throwable> type) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (type.isInstance(cause)) {
                 return true;
@@ -1127,6 +1148,9 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
                 chunkDataSource = new DelayedOpenDataSource(dataSource, nextLiveLoadTimeMs);
             }
             nextLiveLoadTimeMs = C.TIME_UNSET;
+        }
+        if (startDataSource != null && chunkDataSource == dataSource) {
+            chunkDataSource = startDataSource;
         }
 
         DataSpec dataSpec = new DataSpec(

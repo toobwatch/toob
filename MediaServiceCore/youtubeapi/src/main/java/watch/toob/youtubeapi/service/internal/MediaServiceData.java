@@ -17,7 +17,10 @@ import watch.toob.youtubeapi.app.models.cached.ClientDataCached;
 import watch.toob.youtubeapi.app.playerdata.PlayerExtractorCache;
 import watch.toob.youtubeapi.app.potokencloud.PoTokenResponse;
 import watch.toob.youtubeapi.lounge.models.bind.ScreenIdV2;
+import watch.toob.youtubeapi.videoinfo.models.TranslationLanguage;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import io.reactivex.disposables.Disposable;
@@ -70,6 +73,8 @@ public class MediaServiceData {
     private boolean mIsSabrLiveEnabled;
     private String mKeptAuthHeader;
     private String mKeptTvPoToken;
+    private String mSubtitleLocale;
+    private List<TranslationLanguage> mSubtitleLanguages;
 
     private static class MediaServiceCache extends SharedPreferencesBase {
         private static final String PREF_NAME = MediaServiceCache.class.getSimpleName();
@@ -312,6 +317,18 @@ public class MediaServiceData {
         persistData();
     }
 
+    @Nullable
+    public List<TranslationLanguage> getSubtitleLanguages(String locale) {
+        return Helpers.equals(mSubtitleLocale, locale) && !Helpers.isNullOrEmpty(mSubtitleLanguages) ? mSubtitleLanguages : null;
+    }
+
+    public void setSubtitleLanguages(String locale, List<TranslationLanguage> languages) {
+        mSubtitleLocale = locale;
+        mSubtitleLanguages = new ArrayList<>(languages);
+
+        persistData();
+    }
+
     private void restoreData() {
         String data = mGlobalPrefs.getMediaServiceData();
 
@@ -353,6 +370,8 @@ public class MediaServiceData {
         
         mPlayerExtractorCache = Helpers.parseItem(split, 11, PlayerExtractorCache::fromString);
         mTclPlayerExtractorCache = Helpers.parseItem(split, 12, PlayerExtractorCache::fromString);
+        mSubtitleLocale = Helpers.parseStr(split, 13);
+        mSubtitleLanguages = Helpers.parseList(split, 14, TranslationLanguage::fromString);
     }
 
     private void persistDataInt() {
@@ -376,7 +395,8 @@ public class MediaServiceData {
 
         mCachedPrefs.setMediaServiceCache(
                 Helpers.mergeData(null, null, null, null, null, null,
-                        null, null, null, null, null, mPlayerExtractorCache, mTclPlayerExtractorCache));
+                        null, null, null, null, null, mPlayerExtractorCache, mTclPlayerExtractorCache,
+                        mSubtitleLocale, mSubtitleLanguages));
     }
 
     public void persistNow() {

@@ -86,7 +86,7 @@ private fun BoxScope.WaitingNotice(state: PlayerUiState) {
 
 @Composable
 internal fun StartLoader(state: PlayerUiState) {
-    val alpha = animateFloatAsState(if (state.startLoading) 1f else 0f, tween(if (state.startLoading) 150 else 450), label = "startLoader")
+    val alpha = animateFloatAsState(if (state.startLoading) 1f else 0f, tween(if (state.startLoading) 150 else 220), label = "startLoader")
     val show by remember { derivedStateOf { state.startLoading || alpha.value > 0.01f } }
     if (!show) return
 

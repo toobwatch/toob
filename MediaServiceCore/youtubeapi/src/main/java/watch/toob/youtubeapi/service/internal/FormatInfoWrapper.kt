@@ -14,7 +14,10 @@ import watch.toob.youtubeapi.videoinfo.V2.VideoInfoService
 
 internal object FormatInfoWrapper {
     private enum class ProviderType { INNERTUBE, LEGACY }
+    private const val PREFETCH_LIFETIME_MS = 15_000L
     private var mCachedFormatInfo: MediaItemFormatInfo? = null
+    private var mPrefetchedUnplayable: MediaItemFormatInfo? = null
+    private var mPrefetchedAtMs: Long = 0
     private val mInnertubeProvider: (AppClient, String, String?) -> MediaItemFormatInfo? =
         { client, videoId, clickTrackingParams -> getFormatInfoInnertube(client, videoId, clickTrackingParams) }
     private val mLegacyProvider: (AppClient, String, String?) -> MediaItemFormatInfo? =
@@ -51,19 +54,59 @@ internal object FormatInfoWrapper {
                     return cachedFormatInfo
                 }
 
-                checkSigned()
+                val prefetchedUnplayable = takePrefetchedUnplayable(videoId)
 
-                val formatInfo = firstPlayable(videoId, clickTrackingParams)
+                if (prefetchedUnplayable != null) {
+                    return prefetchedUnplayable
+                }
 
-                mIsUnplayable = formatInfo?.isUnplayable ?: true
-
-                setCachedFormatInfo(formatInfo, clickTrackingParams)
-
-                return formatInfo
+                return loadFormatInfo(videoId, clickTrackingParams)
             }
         } finally {
             ReloadPlaybackGate.reset(videoId)
         }
+    }
+
+    @JvmStatic
+    fun prefetch(videoId: String?): MediaItemFormatInfo? {
+        if (videoId == null)
+            return null
+
+        synchronized(lock) {
+            val cachedFormatInfo = getCachedFormatInfo(videoId)
+
+            if (cachedFormatInfo != null) {
+                return cachedFormatInfo
+            }
+
+            val formatInfo = loadFormatInfo(videoId, null)
+
+            mPrefetchedUnplayable = formatInfo?.takeIf { it.isUnplayable() }
+            mPrefetchedAtMs = System.currentTimeMillis()
+
+            return formatInfo
+        }
+    }
+
+    private fun loadFormatInfo(videoId: String, clickTrackingParams: String?): MediaItemFormatInfo? {
+        checkSigned()
+
+        val formatInfo = firstPlayable(videoId, clickTrackingParams)
+
+        mIsUnplayable = formatInfo?.isUnplayable ?: true
+
+        setCachedFormatInfo(formatInfo, clickTrackingParams)
+
+        return formatInfo
+    }
+
+    private fun takePrefetchedUnplayable(videoId: String): MediaItemFormatInfo? {
+        val formatInfo = mPrefetchedUnplayable
+        val ageMs = System.currentTimeMillis() - mPrefetchedAtMs
+
+        mPrefetchedUnplayable = null
+
+        return formatInfo?.takeIf { it.getVideoId() == videoId && ageMs in 0..PREFETCH_LIFETIME_MS }
     }
 
     @JvmStatic
@@ -84,6 +127,7 @@ internal object FormatInfoWrapper {
     @JvmStatic
     fun invalidateCache() {
         mCachedFormatInfo = null
+        mPrefetchedUnplayable = null
     }
 
     @JvmStatic

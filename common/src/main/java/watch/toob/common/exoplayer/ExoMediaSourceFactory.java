@@ -60,7 +60,11 @@ public class ExoMediaSourceFactory {
     private static final String TAG = ExoMediaSourceFactory.class.getSimpleName();
     @SuppressLint("StaticFieldLeak")
     private static final int MAX_SEGMENTS_PER_LOAD = 1;
+    private static final int SABR_CONNECT_TIMEOUT_MS = 5_000;
     private static final int SABR_READ_TIMEOUT_MS = 4_000;
+    private static final int SABR_START_TIMEOUT_MS = 1_500;
+    private static final int SABR_LIVE_TIMEOUT_MS = 8_000;
+    private static final int CRONET_TIMEOUT_MS = 8_000;
     private static final String USER_AGENT = DefaultHeaders.APP_USER_AGENT;
     @SuppressLint("StaticFieldLeak")
     private static final DefaultBandwidthMeter BANDWIDTH_METER = new DefaultBandwidthMeter();
@@ -72,6 +76,8 @@ public class ExoMediaSourceFactory {
     private TrackErrorFixer mTrackErrorFixer;
     private DataSource.Factory mMediaDataSourceFactory;
     private DataSource.Factory mSabrMediaDataSourceFactory;
+    private DataSource.Factory mSabrStartDataSourceFactory;
+    private DataSource.Factory mSabrLiveDataSourceFactory;
 
     public static void installSabrLiveHead() {
         SabrLiveHeadFetcher.install();
@@ -112,21 +118,21 @@ public class ExoMediaSourceFactory {
     }
 
     private DataSource.Factory buildDataSourceFactory(boolean useBandwidthMeter) {
-        return buildDataSourceFactory(useBandwidthMeter, (int) OkHttpManager.getReadTimeoutMs());
+        return buildDataSourceFactory(useBandwidthMeter, (int) OkHttpManager.getConnectTimeoutMs(), (int) OkHttpManager.getReadTimeoutMs());
     }
 
-    private DataSource.Factory buildDataSourceFactory(boolean useBandwidthMeter, int readTimeoutMs) {
+    private DataSource.Factory buildDataSourceFactory(boolean useBandwidthMeter, int connectTimeoutMs, int readTimeoutMs) {
         DefaultBandwidthMeter bandwidthMeter = useBandwidthMeter ? BANDWIDTH_METER : null;
-        return new DefaultDataSourceFactory(mContext, bandwidthMeter, buildHttpDataSourceFactory(useBandwidthMeter, readTimeoutMs));
+        return new DefaultDataSourceFactory(mContext, bandwidthMeter, buildHttpDataSourceFactory(useBandwidthMeter, connectTimeoutMs, readTimeoutMs));
     }
 
-    private HttpDataSource.Factory buildHttpDataSourceFactory(boolean useBandwidthMeter, int readTimeoutMs) {
+    private HttpDataSource.Factory buildHttpDataSourceFactory(boolean useBandwidthMeter, int connectTimeoutMs, int readTimeoutMs) {
         PlayerTweaksData tweaksData = PlayerTweaksData.instance(mContext);
         int source = tweaksData.getPlayerDataSource();
         DefaultBandwidthMeter bandwidthMeter = useBandwidthMeter ? BANDWIDTH_METER : null;
-        return source == PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP ? buildOkHttpDataSourceFactory(bandwidthMeter, readTimeoutMs) :
-                        source == PlayerTweaksData.PLAYER_DATA_SOURCE_CRONET && CronetManager.getEngine(mContext) != null ? buildCronetDataSourceFactory(bandwidthMeter, readTimeoutMs) :
-                                buildDefaultHttpDataSourceFactory(bandwidthMeter, readTimeoutMs);
+        return source == PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP ? buildOkHttpDataSourceFactory(bandwidthMeter, connectTimeoutMs, readTimeoutMs) :
+                        source == PlayerTweaksData.PLAYER_DATA_SOURCE_CRONET && CronetManager.getEngine(mContext) != null ? buildCronetDataSourceFactory(bandwidthMeter, connectTimeoutMs, readTimeoutMs) :
+                                buildDefaultHttpDataSourceFactory(bandwidthMeter, connectTimeoutMs, readTimeoutMs);
     }
 
     @SuppressWarnings("deprecation")
@@ -178,12 +184,13 @@ public class ExoMediaSourceFactory {
     }
 
     private MediaSource buildSabrMediaSource(MediaItemFormatInfo formatInfo) {
+        SabrManifest manifest = getSabrManifest(formatInfo);
         SabrMediaSource sabrSource = new SabrMediaSource.Factory(
-                getSabrChunkSourceFactory(),
+                getSabrChunkSourceFactory(manifest.isLive()),
                 null
         )
                 .setLoadErrorHandlingPolicy(new SabrDefaultLoadErrorHandlingPolicy())
-                .createMediaSource(getSabrManifest(formatInfo));
+                .createMediaSource(manifest);
         if (mTrackErrorFixer != null) {
             sabrSource.addEventListener(Utils.sHandler, mTrackErrorFixer);
         }
@@ -265,10 +272,13 @@ public class ExoMediaSourceFactory {
         return result;
     }
 
-    private HttpDataSource.Factory buildOkHttpDataSourceFactory(DefaultBandwidthMeter bandwidthMeter, int readTimeoutMs) {
+    private HttpDataSource.Factory buildOkHttpDataSourceFactory(DefaultBandwidthMeter bandwidthMeter, int connectTimeoutMs, int readTimeoutMs) {
         OkHttpClient client = OkHttpManager.instance().getClient();
-        if (readTimeoutMs != client.readTimeoutMillis()) {
-            client = client.newBuilder().readTimeout(readTimeoutMs, TimeUnit.MILLISECONDS).build();
+        if (readTimeoutMs != client.readTimeoutMillis() || connectTimeoutMs != client.connectTimeoutMillis()) {
+            client = client.newBuilder()
+                    .connectTimeout(connectTimeoutMs, TimeUnit.MILLISECONDS)
+                    .readTimeout(readTimeoutMs, TimeUnit.MILLISECONDS)
+                    .build();
         }
         OkHttpDataSourceFactory dataSourceFactory = new OkHttpDataSourceFactory(client, USER_AGENT,
                 bandwidthMeter);
@@ -276,24 +286,24 @@ public class ExoMediaSourceFactory {
         return dataSourceFactory;
     }
 
-    private HttpDataSource.Factory buildCronetDataSourceFactory(DefaultBandwidthMeter bandwidthMeter, int readTimeoutMs) {
+    private HttpDataSource.Factory buildCronetDataSourceFactory(DefaultBandwidthMeter bandwidthMeter, int connectTimeoutMs, int readTimeoutMs) {
         CronetDataSourceFactory dataSourceFactory =
                 new CronetDataSourceFactory(
                         new CronetEngineWrapper(CronetManager.getEngine(mContext)),
                         Executors.newSingleThreadExecutor(),
                         null,
                         bandwidthMeter,
-                        (int) OkHttpManager.getConnectTimeoutMs(),
-                        readTimeoutMs,
+                        Math.min(connectTimeoutMs, CRONET_TIMEOUT_MS),
+                        Math.min(readTimeoutMs, CRONET_TIMEOUT_MS),
                         true,
                         USER_AGENT);
         addCommonHeaders(dataSourceFactory);
         return dataSourceFactory;
     }
 
-    private HttpDataSource.Factory buildDefaultHttpDataSourceFactory(DefaultBandwidthMeter bandwidthMeter, int readTimeoutMs) {
+    private HttpDataSource.Factory buildDefaultHttpDataSourceFactory(DefaultBandwidthMeter bandwidthMeter, int connectTimeoutMs, int readTimeoutMs) {
         DefaultHttpDataSourceFactory dataSourceFactory = new DefaultHttpDataSourceFactory(
-                USER_AGENT, bandwidthMeter, (int) OkHttpManager.getConnectTimeoutMs(),
+                USER_AGENT, bandwidthMeter, connectTimeoutMs,
                 readTimeoutMs, true);
 
         addCommonHeaders(dataSourceFactory);
@@ -311,6 +321,8 @@ public class ExoMediaSourceFactory {
     public void release() {
         mMediaDataSourceFactory = null;
         mSabrMediaDataSourceFactory = null;
+        mSabrStartDataSourceFactory = null;
+        mSabrLiveDataSourceFactory = null;
     }
 
     @NonNull
@@ -319,8 +331,12 @@ public class ExoMediaSourceFactory {
     }
 
     @NonNull
-    private SabrChunkSource.Factory getSabrChunkSourceFactory() {
-        return new DefaultSabrChunkSource.Factory(getSabrMediaDataSourceFactory(), MAX_SEGMENTS_PER_LOAD);
+    private SabrChunkSource.Factory getSabrChunkSourceFactory(boolean isLive) {
+        if (isLive) {
+            return new DefaultSabrChunkSource.Factory(getSabrLiveDataSourceFactory(), MAX_SEGMENTS_PER_LOAD);
+        }
+
+        return new DefaultSabrChunkSource.Factory(getSabrMediaDataSourceFactory(), getSabrStartDataSourceFactory(), MAX_SEGMENTS_PER_LOAD);
     }
 
     @NonNull
@@ -330,10 +346,26 @@ public class ExoMediaSourceFactory {
 
     private DataSource.Factory getSabrMediaDataSourceFactory() {
         if (mSabrMediaDataSourceFactory == null) {
-            mSabrMediaDataSourceFactory = buildDataSourceFactory(USE_BANDWIDTH_METER, SABR_READ_TIMEOUT_MS);
+            mSabrMediaDataSourceFactory = buildDataSourceFactory(USE_BANDWIDTH_METER, SABR_CONNECT_TIMEOUT_MS, SABR_READ_TIMEOUT_MS);
         }
 
         return mSabrMediaDataSourceFactory;
+    }
+
+    private DataSource.Factory getSabrLiveDataSourceFactory() {
+        if (mSabrLiveDataSourceFactory == null) {
+            mSabrLiveDataSourceFactory = buildDataSourceFactory(USE_BANDWIDTH_METER, SABR_LIVE_TIMEOUT_MS, SABR_LIVE_TIMEOUT_MS);
+        }
+
+        return mSabrLiveDataSourceFactory;
+    }
+
+    private DataSource.Factory getSabrStartDataSourceFactory() {
+        if (mSabrStartDataSourceFactory == null) {
+            mSabrStartDataSourceFactory = buildDataSourceFactory(USE_BANDWIDTH_METER, SABR_START_TIMEOUT_MS, SABR_START_TIMEOUT_MS);
+        }
+
+        return mSabrStartDataSourceFactory;
     }
 
     private DataSource.Factory getMediaDataSourceFactory() {

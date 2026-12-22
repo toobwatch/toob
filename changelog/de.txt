@@ -1,3 +1,4 @@
+- Videos starten deutlich schneller, und lange Hänger beim Laden sind behoben.
 - Neues Logo und ein kurzes Intro beim Start auf dem Fernseher.
 - Der Bildschirmschoner ist jetzt standardmäßig aus. Unter Einstellungen > Allgemein kannst du ihn einschalten und wählen, wann er startet.
 - Neue Ladeanimation, und Titel im Player sind bei hellen Videos besser lesbar.

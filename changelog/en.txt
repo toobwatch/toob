@@ -1,3 +1,4 @@
+- Videos start much faster, and long stalls while loading are fixed.
 - New logo and a short intro when the app starts on your TV.
 - The screensaver is now off by default. You can turn it on and choose when it starts under Settings > General.
 - New loading animation, and titles in the player are easier to read on bright videos.
