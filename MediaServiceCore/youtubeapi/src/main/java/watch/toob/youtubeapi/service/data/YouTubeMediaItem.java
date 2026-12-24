@@ -372,6 +372,26 @@ public class YouTubeMediaItem implements MediaItem {
         return mIsShorts;
     }
 
+    public void setShorts(boolean isShorts) {
+        mIsShorts = isShorts;
+    }
+
+    public void setLengthText(String lengthText) {
+        mLengthText = lengthText;
+    }
+
+    public String getLengthText() {
+        return mLengthText;
+    }
+
+    public void setType(int type) {
+        mMediaItemType = type;
+    }
+
+    public void setStartTimeSeconds(int startTimeSeconds) {
+        mStartTimeSeconds = startTimeSeconds;
+    }
+
     @Override
     public boolean isMovie() {
         return mIsMovie;

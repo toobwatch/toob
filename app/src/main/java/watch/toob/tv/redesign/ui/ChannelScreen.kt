@@ -43,17 +43,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,7 +75,7 @@ internal fun ToobScreenRoot(onMenu: (VideoCard) -> Unit, content: @Composable (B
     val host = remember { KeyHost() }
     val focus = remember { FocusRequester() }
     val bar = remember { BarControl() }
-    val longPressed = remember { BooleanArray(1) }
+    val okPress = remember { OkPress(host) }
     LaunchedEffect(Unit) {
         delay(120)
         runCatching { focus.requestFocus() }
@@ -86,30 +87,12 @@ internal fun ToobScreenRoot(onMenu: (VideoCard) -> Unit, content: @Composable (B
                 .background(Ink)
                 .focusRequester(focus)
                 .focusable()
-                .onPreviewKeyEvent { e ->
-                    val k = e.key
-                    if (k.isEnter()) {
-                        when (e.type) {
-                            KeyEventType.KeyDown -> {
-                                if (e.nativeKeyEvent.repeatCount == 1) {
-                                    longPressed[0] = true
-                                    host.handler?.invoke(Key.Menu)
-                                }
-                            }
-                            KeyEventType.KeyUp -> {
-                                if (!longPressed[0]) host.handler?.invoke(k)
-                                longPressed[0] = false
-                            }
-                            else -> Unit
-                        }
-                        true
-                    } else if (e.type == KeyEventType.KeyDown) {
-                        host.handler?.invoke(k) ?: false
-                    } else false
-                }
+                .spoken { host.speak?.invoke() }
+                .onPreviewKeyEvent { e -> okPress.handle(e, { host.ok?.invoke() ?: OkMode.Once }) { k -> host.handler?.invoke(k) ?: false } }
         ) {
             AmbientLayer(bar.ambient, bar.ambientSoft)
             content(bar)
+            NoticeOverlay()
         }
     }
 }
@@ -126,18 +109,19 @@ internal fun ChannelScreen(
     onClearSearch: () -> Unit,
     onSort: () -> Unit,
     onBack: () -> Unit,
+    onRetry: () -> Unit = {},
 ) {
     BackHandler { if (state.searchQuery != null) onClearSearch() else onBack() }
     LaunchedEffect(Unit) { bar.ambientSoft = false }
-    val rows = state.rows.map { it.row }
+    val rows = if (state.blocked) emptyList() else state.rows.map { it.row }
     val context = LocalContext.current
     LaunchedEffect(state.avatarUrl, rows.firstOrNull()?.key) {
         ambientColor(context, state.avatarUrl ?: rows.firstOrNull()?.items?.firstOrNull()?.thumbnailUrl)?.let { bar.ambient = it }
     }
     Box(Modifier.fillMaxSize()) {
         when {
-            rows.isEmpty() && !state.settled -> Skeleton()
-            rows.isEmpty() && state.searchQuery == null -> StatusScreen(stringResource(R.string.toob_empty_title), stringResource(R.string.toob_channel_empty), null, !state.searchOpen, {})
+            rows.isEmpty() && !state.settled && !state.blocked -> Skeleton()
+            rows.isEmpty() -> ChannelStatus(state, onSubscribe, onRetry)
             else -> {
                 Box(Modifier.fillMaxWidth().height(300.dp).baked(key = "channelBanner") {
                     drawRect(Brush.verticalGradient(0f to AppColors.Accent.copy(alpha = 0.26f), 1f to Color.Transparent))
@@ -151,17 +135,43 @@ internal fun ChannelScreen(
 }
 
 @Composable
+private fun ChannelStatus(state: ChannelUiState, onUnblock: (() -> Unit)? = null, onRetry: () -> Unit) {
+    if (state.blocked && onUnblock != null) StatusScreen(
+        stringResource(R.string.channel_blocked), state.name.ifBlank { null }, stringResource(R.string.dialog_unblock_channel), !state.searchOpen, {},
+        icon = OwnIcons.block, onEnter = onUnblock,
+    )
+    else if (state.failed) StatusScreen(stringResource(R.string.toob_error_title), loadErrorText(), stringResource(R.string.toob_retry), !state.searchOpen, {}, onEnter = onRetry)
+    else StatusScreen(
+        stringResource(R.string.toob_empty_title),
+        if (state.playlist && state.name.isNotBlank()) stringResource(R.string.toob_empty_section, state.name) else stringResource(R.string.toob_channel_empty),
+        stringResource(R.string.toob_retry), !state.searchOpen, {}, onEnter = onRetry,
+    )
+}
+
+@Composable
 private fun ChannelBanner(url: String?) {
     if (url == null) return
-    Box(Modifier.fillMaxWidth().height(170.dp)) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(190.dp)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithCache {
+                val side = Brush.horizontalGradient(0f to Ink, 0.3f to Ink.copy(alpha = 0.6f), 0.65f to Color.Transparent)
+                val shade = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.25f to Color.Transparent, 0.4f to Color.Transparent, 0.6f to Ink.copy(alpha = 0.72f), 1f to Ink.copy(alpha = 0.85f))
+                val mask = Brush.verticalGradient(0f to Color.Black, 0.45f to Color.Black, 0.65f to Color.Black.copy(alpha = 0.6f), 0.85f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent)
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(side)
+                    drawRect(shade)
+                    drawRect(mask, blendMode = BlendMode.DstIn)
+                }
+            }
+    ) {
         RemoteImage(
-            listOf(url), null, Modifier.fillMaxSize(),
+            listOf(url), null, Modifier.fillMaxWidth().height(170.dp),
             placeholder = Color.Transparent, decodeWidth = 1280, decodeHeight = 212,
         )
-        Box(Modifier.fillMaxSize().baked(key = "channelBannerScrim") {
-            drawRect(Brush.horizontalGradient(0f to Ink, 0.3f to Ink.copy(alpha = 0.55f), 0.65f to Color.Transparent))
-            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.3f to Color.Transparent, 0.6f to Ink.copy(alpha = 0.6f), 1f to Ink))
-        })
     }
 }
 
@@ -191,7 +201,18 @@ private fun ChannelRows(
     }
 
     val openMenu = LocalOpenInfo.current
-    RegisterKeys(!state.searchOpen) { k ->
+    val context = LocalContext.current
+    val buttons = listOf(
+        stringResource(mainLabel(state)),
+        stringResource(R.string.toob_channel_search), stringResource(R.string.toob_channel_sort),
+    )
+    val blockedText = stringResource(R.string.channel_blocked)
+    val speak = {
+        val shown = rows[r.coerceIn(0, rows.lastIndex)]
+        if (r < 0) spokenText(buttons[btn], state.name, blockedText.takeIf { state.blocked }, state.subscribers)
+        else shown.items[(cols[shown.key] ?: 0).coerceIn(0, shown.items.lastIndex)].speech(context, shown.title)
+    }
+    RegisterKeys(!state.searchOpen, ok = { if (r >= 0) OkMode.Menu else OkMode.Once }, speak = speak) { k ->
         val rr = r.coerceIn(-1, rows.lastIndex)
         val cur = rows[max(rr, 0)]
         val c = (cols[cur.key] ?: 0).coerceIn(0, cur.items.lastIndex)
@@ -209,7 +230,7 @@ private fun ChannelRows(
 
     Box(Modifier.fillMaxSize()) {
         ChannelHeader(state, focusedButton = if (ri < 0 && !state.searchOpen) btn else -1)
-        for (i in max(0, ri - 1)..min(rows.lastIndex, max(ri, 0) + 2)) {
+        for (i in rowsInView(animR, max(ri, 0), rows.lastIndex, ahead = 2)) {
             key(rows[i].key) {
                 RowView(
                     row = rows[i],
@@ -222,6 +243,12 @@ private fun ChannelRows(
             }
         }
     }
+}
+
+private fun mainLabel(state: ChannelUiState): Int = when {
+    state.blocked -> R.string.dialog_unblock_channel
+    state.subscribed -> R.string.toob_subscribed
+    else -> R.string.toob_subscribe
 }
 
 @Composable
@@ -249,17 +276,26 @@ private fun ChannelHeader(state: ChannelUiState, focusedButton: Int) {
                 modifier = Modifier.staggerIn(60, 30f),
             )
             val meta = listOfNotNull(state.handle, state.subscribers, state.videoCount).joinToString("  ·  ")
-            if (meta.isNotEmpty()) {
+            if (meta.isNotEmpty() || state.blocked) {
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    meta, color = Color(0xD1FFFFFF), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.staggerIn(120, 30f),
-                )
+                Row(Modifier.staggerIn(120, 30f), verticalAlignment = Alignment.CenterVertically) {
+                    if (state.blocked) {
+                        Row(
+                            Modifier.background(AppColors.Accent, RoundedCornerShape(50)).padding(start = 7.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(OwnIcons.block, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(stringResource(R.string.channel_blocked), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(meta, color = Color(0xD1FFFFFF), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             Spacer(Modifier.height(11.dp))
             Row(Modifier.staggerIn(200, 30f), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                HeaderButton(if (state.subscribed) Icons.Filled.Check else Icons.Filled.Add, stringResource(if (state.subscribed) R.string.toob_subscribed else R.string.toob_subscribe), focusedButton == 0)
+                HeaderButton(if (state.blocked) OwnIcons.block else if (state.subscribed) Icons.Filled.Check else Icons.Filled.Add, stringResource(mainLabel(state)), focusedButton == 0)
                 HeaderButton(Icons.Filled.Search, stringResource(R.string.toob_channel_search), focusedButton == 1)
                 HeaderButton(Icons.AutoMirrored.Filled.List, stringResource(R.string.toob_channel_sort), focusedButton == 2)
                 state.searchQuery?.let { q ->
@@ -297,7 +333,8 @@ private fun ChannelSearchSheet(onSubmit: (String) -> Unit, onClose: () -> Unit) 
     var query by remember { mutableStateOf("") }
     val board = remember { KeyboardState() }
 
-    RegisterKeys(true) { k ->
+    val context = LocalContext.current
+    RegisterKeys(true, ok = { if (board.typing) OkMode.Repeat else OkMode.Once }, speak = { spokenText(board.spokenKey(context), query) }) { k ->
         val typed = board.typed(k, query)
         when {
             typed != null -> query = typed
@@ -309,7 +346,7 @@ private fun ChannelSearchSheet(onSubmit: (String) -> Unit, onClose: () -> Unit) 
         true
     }
 
-    Box(Modifier.fillMaxSize().baked(key = "channelSearchScrim") { drawRect(Color.Black.copy(alpha = 0.82f)) }, contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Ink), contentAlignment = Alignment.Center) {
         Column(Modifier.width(KeyboardWidth).staggerIn(0, 30f)) {
             Text(stringResource(R.string.toob_channel_search_title).uppercase(), color = AppColors.Accent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             Spacer(Modifier.height(8.dp))
@@ -327,17 +364,18 @@ internal fun ChannelUploadsScreen(
     onOpen: (Video) -> Unit,
     onScrollEnd: (Video) -> Unit,
     onBack: () -> Unit,
+    onRetry: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) { bar.ambientSoft = false }
     val items = state.rows.flatMap { it.row.items }.distinctBy { it.key }
     when {
         items.isEmpty() && !state.settled -> Skeleton()
-        items.isEmpty() -> StatusScreen(stringResource(R.string.toob_empty_title), stringResource(R.string.toob_channel_empty), null, true, {})
+        items.isEmpty() -> ChannelStatus(state, onRetry = onRetry)
         else -> GridScreen(
             title = state.name.ifBlank { state.rows.firstOrNull()?.row?.title.orEmpty() }.ifBlank { null },
             subtitle = null,
-            kicker = stringResource(R.string.toob_channel),
+            kicker = stringResource(if (state.playlist) R.string.toob_playlist else R.string.toob_channel),
             items = items,
             active = true,
             bar = bar,

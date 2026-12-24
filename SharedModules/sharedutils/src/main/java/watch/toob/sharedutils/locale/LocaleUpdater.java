@@ -97,7 +97,11 @@ public class LocaleUpdater {
         Locale currentLocale = null;
 
         if (isLangCodeEmpty || isCountryCodeEmpty) {
-            currentLocale  = LocaleUtility.getCurrentLocale(mContext);
+            currentLocale = LocaleContextWrapper.getSystemLocale();
+
+            if (currentLocale == null) {
+                currentLocale = LocaleUtility.getCurrentLocale(mContext);
+            }
         }
 
         if (isLangCodeEmpty) {
@@ -127,7 +131,7 @@ public class LocaleUpdater {
             sCachedLocale = LocaleUpdaterHelper.parseLangCode(langCode);
         }
 
-        return sCachedLocale;
+        return sCachedLocale != null ? sCachedLocale : LocaleContextWrapper.getSystemLocale();
     }
 
     @SuppressWarnings("deprecation")
@@ -148,9 +152,11 @@ public class LocaleUpdater {
             return;
         }
 
-        Configuration configuration = res.getConfiguration();
+        LocaleContextWrapper.setDefaultLocale(newLocale);
 
-        configuration.locale = newLocale;
+        Configuration configuration = new Configuration(res.getConfiguration());
+
+        configuration.setLocale(newLocale);
         res.updateConfiguration(configuration, res.getDisplayMetrics());
     }
 

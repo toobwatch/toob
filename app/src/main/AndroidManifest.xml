@@ -6,21 +6,21 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
-    <permission
-        android:name="${applicationId}.ACCESS_VIDEO_DATA"
-        android:protectionLevel="signature" />
-
-    <uses-permission android:name="${applicationId}.ACCESS_VIDEO_DATA" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <uses-sdk tools:overrideLibrary="
         androidx.leanback.preference,
-        androidx.recommendation,
         androidx.leanback, 
         androidx.tvprovider,
         com.google.android.exoplayer2.ext.leanback,
@@ -43,6 +43,8 @@
         android:usesCleartextTraffic="true"
         android:supportsRtl="false"
         android:allowBackup="true"
+        android:fullBackupContent="@xml/toob_backup_rules"
+        android:dataExtractionRules="@xml/toob_data_extraction_rules"
         android:allowAudioPlaybackCapture="true"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
@@ -67,6 +69,7 @@
 
         <activity
             android:name="watch.toob.tv.ui.main.SplashActivity"
+            android:theme="@style/App.Theme.Link"
             android:exported="true"
             android:launchMode="singleInstance"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
@@ -109,23 +112,21 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/plain"/>
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/>
+                <action android:name="com.google.android.gms.actions.SEARCH_ACTION"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
         </activity>
 
         <activity android:name="watch.toob.tv.ui.dialogs.AppDialogActivity"
+                  android:taskAffinity=":dialog"
                   android:noHistory="true"
                   android:excludeFromRecents="true"
                   android:launchMode="singleInstance"
                   android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
                   android:screenOrientation="unspecified"
                   android:theme="@style/App.Theme.Leanback.Preferences"/>
-
-        <activity android:name="watch.toob.tv.ui.dialogs.AppDialogActivityOpaque"
-            android:noHistory="true"
-            android:excludeFromRecents="true"
-            android:launchMode="singleInstance"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
-            android:screenOrientation="unspecified"
-            android:theme="@style/App.Theme.Leanback.Preferences.Opaque"/>
 
         <activity
             android:name="watch.toob.tv.ui.playback.PlaybackActivity"
@@ -138,16 +139,29 @@
             android:theme="@style/App.Theme.Leanback.Player"/>
 
         <activity
-            android:name="watch.toob.tv.ui.search.tags.SearchTagsActivity"
+            android:name="watch.toob.tv.redesign.connect.ToobConnectActivity"
             android:launchMode="singleInstance"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
-            android:screenOrientation="unspecified"/>
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|layoutDirection"
+            android:screenOrientation="unspecified"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
 
-        <activity android:name="watch.toob.tv.ui.adddevice.AddDeviceActivity"
-                  android:launchMode="singleInstance"
-                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
-                  android:screenOrientation="unspecified"
-                  android:theme="@style/App.Theme.Leanback.GuidedStep"/>
+        <activity
+            android:name="watch.toob.tv.redesign.transfer.ToobTransferActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="unspecified"
+            android:theme="@style/App.Theme.Phone"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|layoutDirection|density|fontScale|locale">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="toob.watch" />
+                <data android:pathPrefix="/t/" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name="watch.toob.tv.ui.webbrowser.WebBrowserActivity"
@@ -157,6 +171,7 @@
 
         <activity
             android:name="watch.toob.tv.redesign.dialog.ToobDialogActivity"
+            android:taskAffinity=":dialog"
             android:noHistory="true"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
@@ -179,6 +194,13 @@
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
 
         <activity
+            android:name="watch.toob.tv.redesign.search.ToobSearchActivity"
+            android:launchMode="singleInstance"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|layoutDirection"
+            android:screenOrientation="unspecified"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+
+        <activity
             android:name="watch.toob.tv.redesign.signin.ToobSignInActivity"
             android:launchMode="singleInstance"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|layoutDirection"
@@ -192,8 +214,17 @@
             android:resizeableActivity="true"
             android:screenOrientation="unspecified"
             android:windowSoftInputMode="adjustNothing"
-            android:theme="@style/App.Theme.Leanback.Player"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|layoutDirection" />
+            android:theme="@style/App.Theme.Phone"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|layoutDirection|density|fontScale|locale" />
+
+        <service
+            android:name="watch.toob.tv.redesign.phone.PhonePlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name="watch.toob.tv.redesign.phone.news.BellReceiver"
+            android:exported="false" />
 
         <activity
             android:name="watch.toob.tv.redesign.HomeActivity"

@@ -14,6 +14,7 @@ import watch.toob.common.app.presenters.AppDialogPresenter;
 import watch.toob.common.app.presenters.ChannelPresenter;
 import watch.toob.common.app.presenters.ChannelUploadsPresenter;
 import watch.toob.common.app.presenters.dialogs.menu.VideoMenuPresenter.VideoMenuCallback;
+import watch.toob.common.misc.ChildMode;
 import watch.toob.common.misc.MediaServiceManager;
 import watch.toob.youtubeapi.service.YouTubeServiceManager;
 import io.reactivex.disposables.Disposable;
@@ -76,8 +77,8 @@ public class ChannelUploadsMenuPresenter extends BaseMenuPresenter {
         appendOpenChannelButton();
         appendUnsubscribeButton();
         appendMarkAsWatched();
-        appendTogglePinVideoToSidebarButton();
 
+        mDialogPresenter.setKicker(getKicker(mVideo));
         mDialogPresenter.showDialog(mVideo.getTitle());
     }
 
@@ -91,7 +92,7 @@ public class ChannelUploadsMenuPresenter extends BaseMenuPresenter {
     }
 
     private void appendOpenChannelButton() {
-        if (!ChannelPresenter.canOpenChannel(mVideo)) {
+        if (!ChannelPresenter.canOpenChannel(mVideo) || ChildMode.isEnabled(getContext())) {
             return;
         }
 

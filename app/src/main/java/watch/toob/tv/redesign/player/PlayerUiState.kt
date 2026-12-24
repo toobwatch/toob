@@ -21,6 +21,7 @@ class RelatedCard(
     val subtitle: String,
     val badge: String?,
     val imageUrl: String?,
+    val titleId: String? = null,
 )
 
 @Immutable
@@ -30,7 +31,7 @@ class ChapterMark(val startMs: Long, val title: String, val imageUrl: String? = 
 class BarSegment(val start: Float, val end: Float, val color: Color, val label: String? = null)
 
 @Immutable
-class NextVideo(val title: String, val channel: String, val duration: String?, val imageUrl: String?)
+class NextVideo(val title: String, val channel: String, val duration: String?, val imageUrl: String?, val titleId: String? = null)
 
 @Immutable
 class SkipPill(
@@ -79,11 +80,14 @@ class PlayerUiState {
     var subtitlesOn by mutableStateOf(false)
     var qualityLabel by mutableStateOf("Auto")
     var speedLabel by mutableStateOf("1,0×")
+    var seekSeconds by mutableIntStateOf(10)
 
     var visible by mutableStateOf(false)
     var zone by mutableStateOf(PlayerZone.Buttons)
     var metaIndex by mutableIntStateOf(0)
-    val hasComments = Remote.isEnabled("comments")
+    var childMode by mutableStateOf(false)
+    val firstMeta get() = if (childMode) 1 else 0
+    val hasComments get() = !childMode && Remote.isEnabled("comments")
     var buttonIndex by mutableIntStateOf(PlayerButtons.PLAY)
     var relatedIndex by mutableIntStateOf(0)
     var chapterFocus by mutableIntStateOf(0)
@@ -94,6 +98,7 @@ class PlayerUiState {
     var buffering by mutableStateOf(false)
 
     var pauseOverlay by mutableStateOf(false)
+    var paused by mutableStateOf(false)
 
     var aspect by mutableFloatStateOf(16f / 9f)
 

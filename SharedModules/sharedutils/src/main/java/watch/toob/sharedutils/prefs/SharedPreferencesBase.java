@@ -10,12 +10,24 @@ import watch.toob.sharedutils.helpers.FileHelpers;
 import watch.toob.sharedutils.mylogger.Log;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public class SharedPreferencesBase {
     private static final String TAG = SharedPreferencesBase.class.getSimpleName();
     private static final long PREF_MAX_SIZE_MB = 5;
+    private static final long WRITE_TIMEOUT_MS = 5_000;
+    private static final ExecutorService sWriter = Executors.newSingleThreadExecutor(task -> new Thread(task, "toob-prefs"));
+    private static final Map<File, String> sWaiting = new HashMap<>();
+    private static final Object sWriteLock = new Object();
+    private static volatile boolean sIsWriteLocked;
     private final SharedPreferences mPrefs;
     private Context mContext;
     private Map<String, Integer> mDataHashes;
@@ -80,7 +92,89 @@ public class SharedPreferencesBase {
         }
     }
 
+    public static void setWriteLocked(boolean isLocked) {
+        synchronized (sWriteLock) {
+            sIsWriteLocked = isLocked;
+        }
+
+        if (!isLocked) {
+            List<File> files;
+
+            synchronized (sWaiting) {
+                files = new ArrayList<>(sWaiting.keySet());
+            }
+
+            for (File file : files) {
+                sWriter.execute(() -> write(file));
+            }
+        }
+    }
+
+    public static boolean awaitWrites() {
+        return awaitWrites(WRITE_TIMEOUT_MS);
+    }
+
+    public static boolean awaitWrites(long timeoutMs) {
+        List<File> files;
+
+        synchronized (sWaiting) {
+            files = new ArrayList<>(sWaiting.keySet());
+        }
+
+        try {
+            return sWriter.submit(() -> {
+                boolean isWritten = true;
+
+                for (File file : files) {
+                    isWritten &= write(file);
+                }
+
+                return isWritten;
+            }).get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            Log.e(TAG, "Can't wait for the data: %s", e.getMessage());
+        }
+
+        return false;
+    }
+
+    private static boolean write(File destination) {
+        synchronized (sWriteLock) {
+            if (sIsWriteLocked) {
+                return false;
+            }
+
+            String data;
+
+            synchronized (sWaiting) {
+                data = sWaiting.get(destination);
+            }
+
+            if (data == null) {
+                return true;
+            }
+
+            if (!FileHelpers.stringToFile(data, destination)) {
+                return false;
+            }
+
+            synchronized (sWaiting) {
+                if (sWaiting.get(destination) == data) {
+                    sWaiting.remove(destination);
+                }
+            }
+
+            return true;
+        }
+    }
+
     public void putLong(String key, long val) {
+        if (sIsWriteLocked) {
+            return;
+        }
+
         mPrefs.edit()
                 .putLong(key, val)
                 .apply();
@@ -91,6 +185,10 @@ public class SharedPreferencesBase {
     }
 
     public void putInt(String key, int val) {
+        if (sIsWriteLocked) {
+            return;
+        }
+
         mPrefs.edit()
                 .putInt(key, val)
                 .apply();
@@ -101,6 +199,10 @@ public class SharedPreferencesBase {
     }
 
     public void putBoolean(String key, boolean val) {
+        if (sIsWriteLocked) {
+            return;
+        }
+
         mPrefs.edit()
                 .putBoolean(key, val)
                 .apply();
@@ -111,6 +213,10 @@ public class SharedPreferencesBase {
     }
 
     public void putString(String key, String  val) {
+        if (sIsWriteLocked) {
+            return;
+        }
+
         mPrefs.edit()
                 .putString(key, val)
                 .apply();
@@ -133,7 +239,15 @@ public class SharedPreferencesBase {
 
     final public String getData(String key) {
         File source = getStorageFile(key);
-        String data = FileHelpers.getFileContents(source);
+        String data;
+
+        synchronized (sWaiting) {
+            data = sWaiting.get(source);
+        }
+
+        if (data == null) {
+            data = FileHelpers.getFileContents(source);
+        }
 
         if (data == null) {
             data = getString(key, null);
@@ -147,7 +261,16 @@ public class SharedPreferencesBase {
     final public void setData(String key, String data) {
         if (checkData(key, data)) {
             File destination = getStorageFile(key);
-            FileHelpers.stringToFile(data, destination);
+
+            if (data == null || destination == null) {
+                return;
+            }
+
+            synchronized (sWaiting) {
+                sWaiting.put(destination, data);
+            }
+
+            sWriter.execute(() -> write(destination));
         }
     }
 

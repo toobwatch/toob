@@ -20,6 +20,9 @@ import watch.toob.common.app.presenters.dialogs.AccountSelectionPresenter;
 import watch.toob.common.app.views.BrowseView;
 import watch.toob.common.app.views.SplashView;
 import watch.toob.common.app.views.ViewManager;
+import watch.toob.common.misc.ChildMode;
+import watch.toob.common.misc.DeviceKind;
+import watch.toob.common.misc.MasterLock;
 import watch.toob.common.misc.StartupTasks;
 import watch.toob.common.prefs.AccountsData;
 import watch.toob.common.prefs.GeneralData;
@@ -164,11 +167,25 @@ public class SplashPresenter extends BasePresenter<SplashView> {
         });
 
         mIntentChain.add(intent -> {
+            boolean isBlockedKind = IntentExtractor.extractSearchText(intent) != null || IntentExtractor.isStartVoiceCommand(intent)
+                    || IntentExtractor.extractChannelId(intent) != null || IntentExtractor.extractPlaylistId(intent) != null;
+
+            if (isBlockedKind && ChildMode.denyLink(getContext())) {
+                getViewManager().startDefaultView();
+                return true;
+            }
+
+            return false;
+        });
+
+        mIntentChain.add(intent -> {
             String searchText = IntentExtractor.extractSearchText(intent);
 
             if (searchText != null || IntentExtractor.isStartVoiceCommand(intent)) {
                 SearchPresenter searchPresenter = SearchPresenter.instance(getContext());
-                if (IntentExtractor.isInstantPlayCommand(intent)) {
+                if (searchText == null) {
+                    searchPresenter.startVoice();
+                } else if (IntentExtractor.isInstantPlayCommand(intent)) {
                     searchPresenter.startPlay(searchText);
                 } else {
                     searchPresenter.startSearch(searchText);
@@ -180,13 +197,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
         });
 
         mIntentChain.add(intent -> {
-            String channelId = null;
-
-            try {
-                channelId = IntentExtractor.extractChannelId(intent);
-            } catch (IllegalArgumentException e) {
-                MessageHelpers.showLongMessage(getContext(), e.getMessage());
-            }
+            String channelId = IntentExtractor.extractChannelId(intent);
 
             if (channelId != null) {
                 ChannelPresenter channelPresenter = ChannelPresenter.instance(getContext());
@@ -264,7 +275,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
             viewManager.startDefaultView();
 
             if (IntentExtractor.hasData(intent) && !IntentExtractor.isATVChannelUrl(intent) && !IntentExtractor.isRootUrl(intent)) {
-                MessageHelpers.showLongMessage(getContext(), String.format("Can't process intent: %s", Helpers.toString(intent)));
+                MessageHelpers.showLongMessage(getContext(), R.string.toob_cant_open);
             }
 
             return true;
@@ -290,7 +301,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     private void checkMasterPassword(Runnable onSuccess) {
         String password = GeneralData.instance(getContext()).getMasterPassword();
 
-        if (password == null || getViewManager().getTopView() != null) {
+        if (password == null || DeviceKind.isTouch(getContext()) || MasterLock.isAccepted()) {
             onSuccess.run();
             getView().finishView();
         } else {
@@ -300,6 +311,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
                     null,
                     newValue -> {
                         if (Utils.passwordMatch(password, newValue)) {
+                            MasterLock.acceptVisit(getContext());
                             onSuccess.run();
                             return true;
                         }
@@ -315,7 +327,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
         Video video = Video.from(videoId);
         video.fromQueue = true;
         video.pendingPosMs = timeMs;
-        Playlist.instance().add(video);
+        Playlist.instance().addToQueue(video);
 
         Context context = getContext();
         String added = context.getString(R.string.added_to_playback_queue);

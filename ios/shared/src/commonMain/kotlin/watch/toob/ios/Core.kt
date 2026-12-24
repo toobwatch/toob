@@ -39,6 +39,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.io.IOException
 import org.jetbrains.compose.resources.Font
 import watch.toob.ios.res.Res
 import watch.toob.ios.res.inter
@@ -83,13 +84,17 @@ internal fun formatTime(totalSec: Long): String {
 @Composable
 internal fun RemoteImage(
     urls: List<String?>, contentDescription: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop,
-    placeholder: Color = AppColors.SurfaceRaised, decodeWidth: Int = 480, decodeHeight: Int = 270, minWidth: Int = 0,
+    placeholder: Color = AppColors.SurfaceRaised, decodeWidth: Int = 480, decodeHeight: Int = 270, minWidth: Int = 0, onFail: () -> Unit = {},
 ) {
     val candidates = remember(urls) { urls.filterNotNull().filter { it.isNotBlank() } }
     var index by remember(candidates) { mutableIntStateOf(0) }
     val painter = rememberAsyncImagePainter(candidates.getOrNull(index))
     val state by painter.state.collectAsStateCompat()
-    LaunchedEffect(state) { if (state is AsyncImagePainter.State.Error && index < candidates.lastIndex) index++ }
+    LaunchedEffect(state) {
+        if (state is AsyncImagePainter.State.Error) {
+            if (index < candidates.lastIndex) index++ else onFail()
+        }
+    }
     val loaded = state is AsyncImagePainter.State.Success
     val alpha = animateFloatAsState(if (loaded) 1f else 0f, tween(300), label = "img")
     Box(modifier.drawBehind { if (alpha.value < 1f) drawRect(placeholder) }) {
@@ -134,8 +139,10 @@ internal fun BrandMark(modifier: Modifier = Modifier) {
 internal sealed interface Load {
     data object Loading : Load
     data class Content(val rows: List<FeedRow>) : Load
-    data object Failed : Load
+    data class Failed(val message: String) : Load
 }
+
+internal fun failureText(error: Throwable): String = tr(if (error is IOException) "toob_no_internet" else "toob_feed_failed")
 
 internal class SectionStore(private val tube: YouTube, private val scope: CoroutineScope) {
     val states = mutableStateMapOf<String, Load>()
@@ -150,15 +157,19 @@ internal class SectionStore(private val tube: YouTube, private val scope: Corout
         jobs[section.id]?.cancel()
         states[section.id] = Load.Loading
         jobs[section.id] = scope.launch {
-            states[section.id] = runCatching { tube.section(section) }.fold({ Load.Content(it) }, { Load.Failed })
+            states[section.id] = runCatching { tube.section(section) }.fold({ Load.Content(it) }, { Load.Failed(failureText(it)) })
         }
     }
 
     fun loadMore(sectionId: String, rowKey: String) {
-        if (!busy.add(rowKey)) return
         val row = (states[sectionId] as? Load.Content)?.rows?.firstOrNull { it.key == rowKey } ?: return
+        if (!busy.add(rowKey)) return
         scope.launch {
-            val more = runCatching { tube.more(row) }.getOrDefault(emptyList())
+            val more = runCatching { tube.more(row) }.getOrNull()
+            if (more == null) {
+                busy -= rowKey
+                return@launch
+            }
             if (more.isEmpty()) return@launch
             busy -= rowKey
             val current = states[sectionId] as? Load.Content ?: return@launch
@@ -178,8 +189,10 @@ internal class MoreResults {
         val row = rows.firstOrNull { it.key !in finished } ?: return
         loading = true
         scope.launch {
-            val next = runCatching { tube.more(row.copy(items = known)) }.getOrDefault(emptyList())
-            if (next.isEmpty()) finished += row.key else items = items + next
+            val next = runCatching { tube.more(row.copy(items = known)) }.getOrNull()
+            if (next != null) {
+                if (next.isEmpty()) finished += row.key else items = items + next
+            }
             loading = false
         }
     }

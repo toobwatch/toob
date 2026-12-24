@@ -3,6 +3,8 @@ package watch.toob.tv.redesign.youtube
 import android.content.Context
 import watch.toob.sharedutils.prefs.GlobalPreferences
 import watch.toob.sharedutils.rx.RxHelper
+import watch.toob.common.app.models.local.LocalHistory
+import watch.toob.common.app.models.local.LocalSubscriptions
 import watch.toob.common.app.models.playback.service.VideoStateService
 import watch.toob.common.exoplayer.other.ConnectionWarmer
 import watch.toob.common.prefs.GeneralData
@@ -24,7 +26,13 @@ object BackendInit {
                 ProxyManager(app).configureSystemProxy()
             }
             VideoStateService.instance(app)
+            OriginalTitles.attach(app)
+            DeArrowCards.attach(app)
             Thread { YouTubeServiceManager.instance().warmUpCacheIfNeeded() }.start()
+            Thread {
+                LocalHistory.read()
+                LocalSubscriptions.read()
+            }.start()
             Thread { ConnectionWarmer.prepare(app) }.start()
             done = true
         }

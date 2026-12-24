@@ -4,6 +4,7 @@ import watch.toob.googlecommon.common.converters.jsonpath.JsonPath;
 
 public class RemoteParams {
     private static final String PAIRING_TYPE_MANUAL = "manual";
+    private static final String REMOTE_TYPE = "REMOTE_CONTROL";
 
     @JsonPath("$.id")
     private String mDeviceId;
@@ -13,6 +14,9 @@ public class RemoteParams {
 
     @JsonPath("$.pairingType")
     private String mPairingType;
+
+    @JsonPath("$.devices")
+    private String mDevices;
 
     public String getDeviceId() {
         return mDeviceId;
@@ -24,6 +28,14 @@ public class RemoteParams {
 
     public String getPairingType() {
         return mPairingType;
+    }
+
+    public boolean hasDevices() {
+        return mDevices != null;
+    }
+
+    public boolean hasRemoteDevice() {
+        return mDevices != null && mDevices.contains(REMOTE_TYPE);
     }
 
     public boolean isPairedManually() {

@@ -19,7 +19,10 @@ data class VideoCard(
     val isLive: Boolean,
     val browseId: String? = null,
     val short: Boolean = false,
-)
+    val mix: Boolean = false,
+) {
+    val listImageUrls: List<String?> get() = backdropUrls.filterNot { it.endsWith("maxresdefault.jpg") } + thumbnailUrl
+}
 
 data class ShortsPage(val items: List<VideoCard>, val next: String?)
 

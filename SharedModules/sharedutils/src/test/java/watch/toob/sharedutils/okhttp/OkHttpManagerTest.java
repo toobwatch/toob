@@ -21,13 +21,13 @@ import okhttp3.Response;
 
 import static org.junit.Assert.*;
 
-import static info.guardianproject.netcipher.proxy.NetCipherURLStreamHandlerFactory.TAG;
 
 import android.util.Log;
 import watch.toob.sharedutils.helpers.Helpers;
 
 @RunWith(RobolectricTestRunner.class)
 public class OkHttpManagerTest {
+    private static final String TAG = OkHttpManagerTest.class.getSimpleName();
     @Test
     public void testSocks5Proxy() throws InterruptedException {
         String[] testUrls = {"https://www.youtube.com", "https://www.google.com"};

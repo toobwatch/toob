@@ -22,6 +22,7 @@ import watch.toob.common.app.presenters.dialogs.menu.VideoMenuPresenter.VideoMen
 import watch.toob.common.app.presenters.interfaces.VideoGroupPresenter;
 import watch.toob.common.app.views.ChannelUploadsView;
 import watch.toob.common.misc.BrowseProcessorManager;
+import watch.toob.common.misc.ChildMode;
 import watch.toob.common.misc.MediaServiceManager;
 import watch.toob.common.misc.MediaServiceManager.OnComplete;
 import watch.toob.common.misc.MediaServiceManager.OnError;
@@ -42,6 +43,7 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
     private Video mChannel;
     private MediaGroup mPendingGroup;
     private VideoGroup mBaseGroup;
+    private boolean mLoadFailed;
 
     public ChannelUploadsPresenter(Context context) {
         super(context);
@@ -130,7 +132,11 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
     }
 
     public void openChannel(Video item) {
-        if (item == null || (!item.hasNestedItems() && !item.hasPlaylist())) {
+        if (item == null || (!item.hasNestedItems() && !item.hasPlaylist() && !item.isPlaylistAsChannel())) {
+            return;
+        }
+
+        if (!item.hasPlaylist() && !item.isPlaylistAsChannel() && ChildMode.denyLink(getContext())) {
             return;
         }
 
@@ -166,12 +172,22 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
 
         disposeActions();
 
+        if (item.isPlaylistAsChannel() && !item.hasPlaylist() && !item.hasNestedItems() && !item.hasReloadPageKey()) {
+            return getContentService().getChannelObserve(item.mediaItem)
+                    .filter(groups -> !groups.isEmpty())
+                    .map(groups -> groups.get(0));
+        }
+
         return item.hasNestedItems() || item.isChannel() ?
                getContentService().getGroupObserve(item.mediaItem != null ? item.mediaItem : SimpleMediaItem.from(item)) :
                item.hasReloadPageKey() ?
                getContentService().getGroupObserve(item.getReloadPageKey()) :
                getMediaItemService().getMetadataObserve(item.videoId, item.playlistId, 0, item.playlistParams)
                        .flatMap(mediaItemMetadata -> Observable.just(findPlaylistRow(mediaItemMetadata)));
+    }
+
+    public boolean isLoadFailed() {
+        return mLoadFailed;
     }
 
     public Video getChannel() {
@@ -213,7 +229,7 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
                 .subscribe(
                         continueMediaGroup -> {
                             VideoGroup newGroup = VideoGroup.from(group, continueMediaGroup);
-                            if (!continueMediaGroup.isEmpty()) {
+                            if (!continueMediaGroup.isEmpty() && getView() != null) {
                                 getView().update(newGroup);
                                 mBrowseProcessor.process(newGroup);
                             }
@@ -224,12 +240,16 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
                                 getView().showProgressBar(false);
                             }
                         },
-                        () -> getView().showProgressBar(false)
+                        () -> {
+                            if (getView() != null) {
+                                getView().showProgressBar(false);
+                            }
+                        }
                 );
     }
 
     private void update(Video item) {
-        if (Helpers.equals(item.playlistId, Video.PLAYLIST_LIKED_MUSIC)) {
+        if (Helpers.equals(item.playlistId, Video.PLAYLIST_LIKED_MUSIC) && item.getGroup() != null) {
             update(item.getGroup());
         } else {
             update(obtainUploadsObservable(item));
@@ -241,17 +261,45 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
 
         disposeActions();
 
-        getView().showProgressBar(true);
+        mLoadFailed = false;
+
+        if (getView() != null) {
+            getView().showProgressBar(true);
+        }
+
+        boolean[] received = {false};
 
         mUpdateAction = group
                 .subscribe(
-                        this::update,
+                        mediaGroup -> {
+                            received[0] = true;
+                            onGroupLoaded(mediaGroup);
+                        },
                         error -> {
                             Log.e(TAG, "update error: %s", error.getMessage());
-                            getView().showProgressBar(false);
+                            mLoadFailed = true;
+                            if (getView() != null) {
+                                getView().showProgressBar(false);
+                            }
                         },
-                        () -> getView().showProgressBar(false)
+                        () -> {
+                            if (!received[0]) {
+                                Log.e(TAG, "update: The group is empty");
+                                mLoadFailed = true;
+                            }
+                            if (getView() != null) {
+                                getView().showProgressBar(false);
+                            }
+                        }
                 );
+    }
+
+    private void onGroupLoaded(MediaGroup mediaGroup) {
+        if (getView() == null) {
+            update(mediaGroup);
+        } else {
+            show(mediaGroup);
+        }
     }
 
     public void update(MediaGroup mediaGroup) {
@@ -262,6 +310,10 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
             return;
         }
 
+        show(mediaGroup);
+    }
+
+    private void show(MediaGroup mediaGroup) {
         mBaseGroup = mBaseGroup != null ? VideoGroup.from(mBaseGroup, mediaGroup) : VideoGroup.from(mediaGroup);
         if (mChannel != null && TextUtils.isEmpty(mBaseGroup.getTitle())) {
             mBaseGroup.setTitle(mChannel.getTitle());
@@ -279,7 +331,9 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
         getView().update(group);
         mBrowseProcessor.process(group);
 
-        if (!group.isEmpty()) {
+        if (group.isEmpty() && group.getMediaGroup() != null && group.getMediaGroup().getNextPageKey() != null) {
+            continueGroup(group);
+        } else {
             getView().showProgressBar(false);
         }
     }

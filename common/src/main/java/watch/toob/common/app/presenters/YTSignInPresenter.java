@@ -63,12 +63,15 @@ public class YTSignInPresenter extends SignInPresenter {
     private void updateUserCode() {
         mSignInAction = mService.getSignInService().signInObserve()
                 .subscribe(
-                        userCode ->
-                                getView().showCode(userCode, SIGN_IN_URL, QR_SIGN_IN_URL + userCode.replace(" ", "-")),
+                        userCode -> {
+                            if (getView() != null) {
+                                getView().showCode(userCode, SIGN_IN_URL, QR_SIGN_IN_URL + userCode.replace(" ", "-"));
+                            }
+                        },
                         error -> {
                             Log.e(TAG, "Sign in error: %s", error.getMessage());
                             if (getView() != null) {
-                                getView().showCode(error.getMessage(), "");
+                                getView().showCode("", "");
                             }
                         },
                         () -> {

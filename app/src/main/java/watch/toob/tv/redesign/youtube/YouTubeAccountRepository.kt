@@ -23,7 +23,7 @@ class YouTubeAccountRepository(
             { code -> trySend(SignInState.Code(code = code, url = ACTIVATE_URL, qrUrl = QR_ACTIVATE_URL + code.trim().replace(' ', '-'))) },
             { error ->
                 Log.e(TAG, "Sign-in failed", error)
-                trySend(SignInState.Failed(error.message ?: error.javaClass.simpleName))
+                trySend(SignInState.Failed(""))
                 close()
             },
             {

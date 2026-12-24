@@ -4,18 +4,24 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 
 import watch.toob.mediaserviceinterfaces.data.MediaGroup;
+import watch.toob.mediaserviceinterfaces.data.MediaItem;
 import watch.toob.sharedutils.helpers.Helpers;
 import watch.toob.common.R;
 import watch.toob.common.app.models.data.Video;
+import watch.toob.common.app.models.local.LocalChanges;
 import watch.toob.common.prefs.AppPrefs;
 import watch.toob.common.prefs.AppPrefs.ProfileChangeListener;
 import watch.toob.common.prefs.GeneralData;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class SidebarService implements ProfileChangeListener {
     @SuppressLint("StaticFieldLeak")
@@ -68,6 +74,168 @@ public class SidebarService implements ProfileChangeListener {
     public void removePinnedItem(Video item) {
         mPinnedItems.remove(item);
         persistState();
+    }
+
+    public List<Video> getFavorites() {
+        List<Video> result = new ArrayList<>();
+        Set<String> known = new HashSet<>();
+
+        for (Video item : mPinnedItems) {
+            String id = favoriteId(item);
+            if (id != null && known.add(id)) {
+                result.add(item);
+            }
+        }
+
+        return result;
+    }
+
+    public void replaceFavorites(List<Video> items) {
+        List<Video> fresh = distinctFavorites(items, new HashSet<>());
+        Helpers.removeIf(mPinnedItems, item -> favoriteId(item) != null);
+        mPinnedItems.addAll(fresh);
+        persistState();
+        LocalChanges.favoritesChanged();
+    }
+
+    public void mergeFavorites(List<Video> items) {
+        Set<String> known = new HashSet<>();
+        for (Video item : getFavorites()) {
+            known.add(favoriteId(item));
+        }
+
+        List<Video> fresh = distinctFavorites(items, known);
+        if (fresh.isEmpty()) {
+            return;
+        }
+
+        mPinnedItems.addAll(fresh);
+        persistState();
+        LocalChanges.favoritesChanged();
+    }
+
+    public boolean isFavorite(Video item) {
+        return findFavorite(favoriteId(item)) != null;
+    }
+
+    public Video findFavoriteChannel(String title) {
+        if (title == null || title.isEmpty()) {
+            return null;
+        }
+
+        for (Video item : getFavorites()) {
+            if (item.playlistId == null && !item.isPlaylistAsChannel() && title.equalsIgnoreCase(item.title)) {
+                return item;
+            }
+        }
+
+        return null;
+    }
+
+    public void addFavorite(Video item) {
+        mergeFavorites(Collections.singletonList(item));
+    }
+
+    public void removeFavorite(Video item) {
+        String id = favoriteId(item);
+        if (findFavorite(id) == null) {
+            return;
+        }
+
+        Iterator<Video> items = mPinnedItems.iterator();
+        while (items.hasNext()) {
+            if (id.equals(favoriteId(items.next()))) {
+                items.remove();
+            }
+        }
+        persistState();
+        LocalChanges.favoritesChanged();
+    }
+
+    public void describeFavorite(String id, String title, String imageUrl) {
+        Video found = findFavorite(id);
+        if (found == null) {
+            return;
+        }
+
+        boolean changed = false;
+        if (found.title == null && title != null) {
+            found.title = title;
+            changed = true;
+        }
+        if (found.cardImageUrl == null && imageUrl != null) {
+            found.cardImageUrl = imageUrl;
+            changed = true;
+        }
+        if (changed) {
+            persistState();
+            LocalChanges.favoritesChanged();
+        }
+    }
+
+    public static String favoriteId(Video item) {
+        if (item == null || item.sectionId != -1 || item.channelGroupId != null) {
+            return null;
+        }
+
+        String id = item.playlistId != null ? item.playlistId : item.channelId;
+
+        return id != null && id.startsWith("VL") ? id.substring(2) : id;
+    }
+
+    private Video findFavorite(String id) {
+        if (id == null) {
+            return null;
+        }
+
+        for (Video item : mPinnedItems) {
+            if (id.equals(favoriteId(item))) {
+                return item;
+            }
+        }
+
+        return null;
+    }
+
+    private static List<Video> distinctFavorites(List<Video> items, Set<String> known) {
+        List<Video> result = new ArrayList<>();
+
+        if (items == null) {
+            return result;
+        }
+
+        for (Video item : items) {
+            String id = favoriteId(item);
+            if (id != null && known.add(id)) {
+                result.add(createFavorite(item));
+            }
+        }
+
+        return result;
+    }
+
+    private static Video createFavorite(Video item) {
+        boolean isChannel = item.playlistId == null && item.itemType != MediaItem.TYPE_PLAYLIST;
+        Video result = new Video();
+        result.title = item.title;
+        result.secondTitle = isChannel ? null : describeOwner(item);
+        result.itemType = isChannel ? MediaItem.TYPE_CHANNEL : MediaItem.TYPE_PLAYLIST;
+        result.playlistId = item.playlistId;
+        result.playlistParams = item.playlistParams;
+        result.channelId = item.playlistId == null ? item.channelId : null;
+        result.cardImageUrl = item.cardImageUrl;
+        result.badge = isChannel ? null : item.badge;
+        return result;
+    }
+
+    private static CharSequence describeOwner(Video item) {
+        String author = item.author;
+
+        if (author == null || author.isEmpty() || item.secondTitle != null && item.secondTitle.toString().contains(author)) {
+            return item.secondTitle;
+        }
+
+        return item.secondTitle == null ? author : author + " • " + item.secondTitle;
     }
 
     public void enableSection(int sectionId, boolean enabled) {
@@ -311,5 +479,6 @@ public class SidebarService implements ProfileChangeListener {
     @Override
     public void onProfileChanged() {
         restoreState();
+        LocalChanges.favoritesChanged();
     }
 }

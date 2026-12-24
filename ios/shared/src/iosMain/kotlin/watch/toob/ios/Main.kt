@@ -11,8 +11,16 @@ import androidx.compose.ui.viewinterop.UIKitView
 import androidx.compose.ui.window.ComposeUIViewController
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.readBytes
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.value
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.useContents
 import platform.AVFAudio.AVAudioSession
@@ -49,14 +57,45 @@ import platform.AVFoundation.selectMediaOption
 import platform.AVFoundation.timeControlStatus
 import platform.AVFoundation.CMTimeRangeValue
 import platform.AVKit.AVPictureInPictureController
+import platform.CoreFoundation.CFDictionaryAddValue
+import platform.CoreFoundation.CFDictionaryCreateMutable
+import platform.CoreFoundation.CFDictionaryRef
+import platform.CoreFoundation.CFRelease
+import platform.CoreFoundation.CFStringRef
+import platform.CoreFoundation.CFTypeRef
+import platform.CoreFoundation.CFTypeRefVar
+import platform.CoreFoundation.kCFBooleanTrue
+import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
+import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.CoreGraphics.CGRectZero
 import platform.QuartzCore.CATransaction
+import platform.Security.SecItemAdd
+import platform.Security.SecItemCopyMatching
+import platform.Security.SecItemDelete
+import platform.Security.errSecSuccess
+import platform.Security.kSecAttrAccessible
+import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+import platform.Security.kSecAttrAccount
+import platform.Security.kSecAttrService
+import platform.Security.kSecClass
+import platform.Security.kSecClassGenericPassword
+import platform.Security.kSecMatchLimit
+import platform.Security.kSecMatchLimitOne
+import platform.Security.kSecReturnData
+import platform.Security.kSecValueData
 import platform.CoreGraphics.CGSizeMake
 import platform.CoreGraphics.CGSizeZero
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.CoreMedia.CMTimeRangeGetEnd
+import platform.Foundation.CFBridgingRelease
+import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSBundle
+import platform.Foundation.NSData
+import platform.Foundation.NSString
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.create
+import platform.Foundation.dataUsingEncoding
 import platform.Foundation.NSLocale
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLSession
@@ -77,6 +116,7 @@ import platform.MediaPlayer.MPNowPlayingInfoPropertyElapsedPlaybackTime
 import platform.MediaPlayer.MPNowPlayingInfoPropertyPlaybackRate
 import platform.MediaPlayer.MPRemoteCommandCenter
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
+import platform.UIKit.UIAccessibilityIsVoiceOverRunning
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIColor
@@ -101,9 +141,83 @@ object Orientation {
 
 private class Defaults : Store {
     private val store = NSUserDefaults.standardUserDefaults
-    override fun get(key: String): String? = store.stringForKey(key)
+    private val secrets = setOf("refresh", "access")
+    private val cache = HashMap<String, String>()
+
+    init {
+        if (store.stringForKey("keychain") == null) {
+            secrets.forEach { Keychain.delete(it) }
+            store.setObject("1", "keychain")
+        }
+        secrets.forEach { key -> store.stringForKey(key)?.let { put(key, it) } }
+        indexPositions()
+    }
+
+    override fun get(key: String): String? {
+        if (key !in secrets) return store.stringForKey(key)
+        return cache[key] ?: (store.stringForKey(key) ?: Keychain.read(key))?.also { cache[key] = it }
+    }
+
     override fun put(key: String, value: String?) {
+        if (key in secrets) {
+            if (value == null) cache.remove(key) else cache[key] = value
+            if (value != null && Keychain.write(key, value)) {
+                store.removeObjectForKey(key)
+                return
+            }
+            Keychain.delete(key)
+        }
         if (value == null) store.removeObjectForKey(key) else store.setObject(value, key)
+    }
+
+    private fun indexPositions() {
+        if (store.stringForKey("positions") != null) return
+        val old = store.dictionaryRepresentation().keys.mapNotNull { it as? String }.filter { it.startsWith("pos-") }
+        old.drop(200).forEach { store.removeObjectForKey(it) }
+        store.setObject(old.take(200).joinToString(",") { it.removePrefix("pos-") }, "positions")
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private object Keychain {
+    private const val SERVICE = "watch.toob.ios.account"
+
+    private fun <T> query(key: String, extra: Map<CFStringRef?, CFTypeRef?> = emptyMap(), block: (CFDictionaryRef?) -> T): T {
+        val service = CFBridgingRetain(SERVICE)
+        val account = CFBridgingRetain(key)
+        val dictionary = CFDictionaryCreateMutable(null, 0, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
+        CFDictionaryAddValue(dictionary, kSecClass, kSecClassGenericPassword)
+        CFDictionaryAddValue(dictionary, kSecAttrService, service)
+        CFDictionaryAddValue(dictionary, kSecAttrAccount, account)
+        extra.forEach { (name, value) -> CFDictionaryAddValue(dictionary, name, value) }
+        try {
+            return block(dictionary)
+        } finally {
+            CFRelease(dictionary)
+            CFRelease(service)
+            CFRelease(account)
+        }
+    }
+
+    fun read(key: String): String? = query(key, mapOf(kSecReturnData to kCFBooleanTrue, kSecMatchLimit to kSecMatchLimitOne)) { dictionary ->
+        memScoped {
+            val result = alloc<CFTypeRefVar>()
+            if (SecItemCopyMatching(dictionary, result.ptr) != errSecSuccess) return@memScoped null
+            val data = CFBridgingRelease(result.value) as? NSData ?: return@memScoped null
+            data.bytes?.reinterpret<ByteVar>()?.readBytes(data.length.toInt())?.decodeToString()
+        }
+    }
+
+    fun write(key: String, value: String): Boolean {
+        delete(key)
+        val data = CFBridgingRetain(NSString.create(string = value).dataUsingEncoding(NSUTF8StringEncoding))
+        val added = query(key, mapOf(kSecValueData to data, kSecAttrAccessible to kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)) { SecItemAdd(it, null) == errSecSuccess }
+        CFRelease(data)
+        return added && read(key) == value
+    }
+
+    fun delete(key: String) {
+        query(key) { SecItemDelete(it) }
     }
 }
 
@@ -123,6 +237,35 @@ private class PlayerView(private val layerOfPlayer: AVPlayerLayer) : UIView(CGRe
     }
 }
 
+private object RemoteKeys {
+    var owner: AppleEngine? = null
+
+    init {
+        val remote = MPRemoteCommandCenter.sharedCommandCenter()
+        remote.playCommand.addTargetWithHandler { owner?.resume(); MPRemoteCommandHandlerStatusSuccess }
+        remote.pauseCommand.addTargetWithHandler { owner?.pause(); MPRemoteCommandHandlerStatusSuccess }
+        remote.togglePlayPauseCommand.addTargetWithHandler { owner?.let { if (it.playing) it.pause() else it.resume() }; MPRemoteCommandHandlerStatusSuccess }
+        remote.skipBackwardCommand.preferredIntervals = listOf(10)
+        remote.skipBackwardCommand.addTargetWithHandler { owner?.let { it.seek((it.positionMs - 10_000).coerceAtLeast(0)) }; MPRemoteCommandHandlerStatusSuccess }
+        remote.skipForwardCommand.preferredIntervals = listOf(10)
+        remote.skipForwardCommand.addTargetWithHandler { owner?.let { it.seek(it.positionMs + 10_000) }; MPRemoteCommandHandlerStatusSuccess }
+        remote.changePlaybackPositionCommand.addTargetWithHandler { event ->
+            (event as? MPChangePlaybackPositionCommandEvent)?.let { owner?.seek((it.positionTime * 1000).toLong()) }
+            MPRemoteCommandHandlerStatusSuccess
+        }
+    }
+
+    fun claim(engine: AppleEngine) {
+        owner = engine
+    }
+
+    fun drop(engine: AppleEngine) {
+        if (owner !== engine) return
+        owner = null
+        MPNowPlayingInfoCenter.defaultCenter().nowPlayingInfo = null
+    }
+}
+
 @OptIn(ExperimentalForeignApi::class)
 private class AppleEngine : VideoEngine {
     private val player = AVPlayer()
@@ -133,27 +276,21 @@ private class AppleEngine : VideoEngine {
     private var group: AVMediaSelectionGroup? = null
     private var info = mutableMapOf<Any?, Any?>()
     private var artwork = 0
+    private var artworkUrl: String? = null
     private var shownDuration = 0L
     private var shownPlaying = false
     private var observer: Any? = null
+
+    override var onTick: (() -> Unit)? = null
 
     init {
         val session = AVAudioSession.sharedInstance()
         session.setCategory(AVAudioSessionCategoryPlayback, null)
         session.setActive(true, null)
-        val remote = MPRemoteCommandCenter.sharedCommandCenter()
-        remote.playCommand.addTargetWithHandler { play(); MPRemoteCommandHandlerStatusSuccess }
-        remote.pauseCommand.addTargetWithHandler { pause(); MPRemoteCommandHandlerStatusSuccess }
-        remote.togglePlayPauseCommand.addTargetWithHandler { if (playing) pause() else play(); MPRemoteCommandHandlerStatusSuccess }
-        remote.skipBackwardCommand.preferredIntervals = listOf(10)
-        remote.skipBackwardCommand.addTargetWithHandler { seek((positionMs - 10_000).coerceAtLeast(0)); MPRemoteCommandHandlerStatusSuccess }
-        remote.skipForwardCommand.preferredIntervals = listOf(10)
-        remote.skipForwardCommand.addTargetWithHandler { seek(positionMs + 10_000); MPRemoteCommandHandlerStatusSuccess }
-        remote.changePlaybackPositionCommand.addTargetWithHandler { event ->
-            (event as? MPChangePlaybackPositionCommandEvent)?.let { seek((it.positionTime * 1000).toLong()) }
-            MPRemoteCommandHandlerStatusSuccess
+        observer = player.addPeriodicTimeObserverForInterval(CMTimeMakeWithSeconds(1.0, 600), null) { _ ->
+            onTick?.invoke()
+            if (item != null && (durationMs != shownDuration || playing != shownPlaying)) publish()
         }
-        observer = player.addPeriodicTimeObserverForInterval(CMTimeMakeWithSeconds(1.0, 600), null) { _ -> if (item != null && (durationMs != shownDuration || playing != shownPlaying)) publish() }
     }
 
     private val item: AVPlayerItem? get() = player.currentItem
@@ -183,21 +320,32 @@ private class AppleEngine : VideoEngine {
         val source = NSURL.URLWithString(url) ?: return
         val fresh = AVPlayerItem(AVURLAsset.URLAssetWithURL(source, null))
         player.replaceCurrentItemWithPlayerItem(fresh)
+        RemoteKeys.claim(this)
         limitHeight(height)
         if (startMs > 0) seek(startMs)
         info = mutableMapOf(MPMediaItemPropertyTitle to title, MPMediaItemPropertyArtist to artist)
         shownDuration = 0L
         publish()
-        loadArtwork(imageUrl)
+        artworkUrl = imageUrl
+        loadArtwork(imageUrl) {}
     }
 
-    private fun loadArtwork(imageUrl: String?) {
+    override fun retitle(title: String, imageUrl: String?, onImageFail: () -> Unit) {
+        info[MPMediaItemPropertyTitle] = title
+        publish()
+        if (imageUrl == artworkUrl) return
+        artworkUrl = imageUrl
+        loadArtwork(imageUrl, onImageFail)
+    }
+
+    private fun loadArtwork(imageUrl: String?, onFail: () -> Unit) {
         val token = ++artwork
         val source = imageUrl?.let { NSURL.URLWithString(it) } ?: return
         NSURLSession.sharedSession.dataTaskWithURL(source) { data, _, _ ->
-            val image = data?.let { UIImage.imageWithData(it) } ?: return@dataTaskWithURL
+            val image = data?.let { UIImage.imageWithData(it) }
             dispatch_async(dispatch_get_main_queue()) {
-                if (token == artwork) {
+                if (token == artwork && image == null) onFail()
+                if (token == artwork && image != null) {
                     info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(image.size) { image }
                     publish()
                 }
@@ -206,7 +354,7 @@ private class AppleEngine : VideoEngine {
     }
 
     private fun publish() {
-        if (item == null) return
+        if (item == null || RemoteKeys.owner !== this) return
         shownDuration = durationMs
         shownPlaying = playing
         if (shownDuration > 0) info[MPMediaItemPropertyPlaybackDuration] = shownDuration / 1000.0
@@ -216,6 +364,7 @@ private class AppleEngine : VideoEngine {
     }
 
     override fun play() {
+        if (item != null) RemoteKeys.claim(this)
         player.playImmediatelyAtRate(rate)
         publish()
     }
@@ -223,6 +372,14 @@ private class AppleEngine : VideoEngine {
     override fun pause() {
         player.pause()
         publish()
+    }
+
+    fun resume() {
+        if (!ended) {
+            play()
+            return
+        }
+        player.seekToTime(CMTimeMakeWithSeconds(0.0, 600)) { _ -> dispatch_async(dispatch_get_main_queue()) { if (item != null) play() } }
     }
 
     override fun seek(ms: Long) {
@@ -244,16 +401,18 @@ private class AppleEngine : VideoEngine {
         item?.selectMediaOption(index?.let { list.options.getOrNull(it) as? AVMediaSelectionOption }, list)
     }
 
-    override fun release() {
+    override fun unload() {
         artwork++
-        observer?.let { player.removeTimeObserver(it) }
-        observer = null
-        with(MPRemoteCommandCenter.sharedCommandCenter()) {
-            listOf(playCommand, pauseCommand, togglePlayPauseCommand, skipBackwardCommand, skipForwardCommand, changePlaybackPositionCommand).forEach { it.removeTarget(null) }
-        }
         player.pause()
         player.replaceCurrentItemWithPlayerItem(null)
-        MPNowPlayingInfoCenter.defaultCenter().nowPlayingInfo = null
+        RemoteKeys.drop(this)
+    }
+
+    override fun release() {
+        onTick = null
+        unload()
+        observer?.let { player.removeTimeObserver(it) }
+        observer = null
     }
 
     @Composable
@@ -295,17 +454,18 @@ private class PhoneHost : Host {
     }
 
     override fun engine(): VideoEngine = AppleEngine()
+
+    override fun screenReader(): Boolean = UIAccessibilityIsVoiceOverRunning()
 }
 
 fun MainViewController(): UIViewController {
     val http = HttpClient(Darwin)
     val store = Defaults()
     val tag = (NSLocale.preferredLanguages.firstOrNull() as? String) ?: "en"
-    val code = Words.pick(tag)
     val country = NSLocale.currentLocale.countryCode ?: "US"
-    val version = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "1.0.1"
-    val tube = YouTube(http, store, code, country)
-    val remote = Remote(http, store, version, code)
+    val version = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "1.1.0"
+    val tube = YouTube(http, store, country)
+    val remote = Remote(http, store, version, NSBundle.mainBundle.objectForInfoDictionaryKey("TOOBTest") != null)
     val host = PhoneHost()
     val controller = ComposeUIViewController { ToobApp(tube, store, remote, host, version, tag, WindowInsets.safeDrawing.asPaddingValues()) }
     host.controller = controller

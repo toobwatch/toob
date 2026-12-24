@@ -5,32 +5,36 @@ import watch.toob.mediaserviceinterfaces.data.MediaItem
 import watch.toob.youtubeapi.channelgroups.ChannelGroupServiceImpl
 import watch.toob.youtubeapi.playlistgroups.PlaylistGroupServiceImpl
 import watch.toob.youtubeapi.rss.RssService
+import watch.toob.youtubeapi.service.YouTubeSignInService
 import watch.toob.youtubeapi.service.data.YouTubeMediaGroup
 import watch.toob.youtubeapi.service.data.YouTubeMediaItem
 
 internal object BrowseService2Wrapper: BrowseService2() {
+    private val isSigned: Boolean get() = YouTubeSignInService.instance().isSigned
+
     override fun getSubscriptions(): MediaGroup? {
-        val subscriptions = super.getSubscriptions()
+        val signed = isSigned
+        val subscriptions = if (signed) super.getSubscriptions() else null
 
         if (subscriptions == null || subscriptions.isEmpty) {
             val channelIds = ChannelGroupServiceImpl.getSubscribedChannelIds()
 
-            return channelIds?.let { RssService.getFeed(*it, type = MediaGroup.TYPE_SUBSCRIPTIONS) }
+            return channelIds?.let { RssService.getFeed(*it, type = MediaGroup.TYPE_SUBSCRIPTIONS, strict = !signed) }
         }
 
         return subscriptions
     }
 
     override fun getSubscribedChannels(): MediaGroup? {
-        return getCachedChannels(super.getSubscribedChannels())
+        return getCachedChannels(if (isSigned) super.getSubscribedChannels() else null)
     }
 
     override fun getSubscribedChannelsByName(): MediaGroup? {
-        return getCachedChannels(super.getSubscribedChannelsByName())
+        return getCachedChannels(if (isSigned) super.getSubscribedChannelsByName() else null)
     }
 
     override fun getSubscribedChannelsByNewContent(): MediaGroup? {
-        return getCachedChannels(super.getSubscribedChannelsByNewContent())
+        return getCachedChannels(if (isSigned) super.getSubscribedChannelsByNewContent() else null)
     }
 
     private fun getCachedChannels(subscribedChannels: MediaGroup?): MediaGroup? {

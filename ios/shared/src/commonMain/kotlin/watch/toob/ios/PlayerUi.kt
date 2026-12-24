@@ -50,6 +50,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -77,6 +81,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -129,7 +140,7 @@ internal fun BoxScope.VideoOverlay(
 ) {
     val state = player.state
     val scrubbing = state.scrubMs >= 0
-    val shown = (state.visible || scrubbing) && !state.waiting && !state.endCard
+    val shown = (state.visible || scrubbing) && !state.waiting && !state.endCard && !player.sleep.stopped
     var seekSide by remember { mutableIntStateOf(0) }
     var seekCount by remember { mutableIntStateOf(0) }
     var seekToken by remember { mutableIntStateOf(0) }
@@ -151,9 +162,14 @@ internal fun BoxScope.VideoOverlay(
     val isFull by rememberUpdatedState(full)
     val exit by rememberUpdatedState(onFull)
 
+    val controlsLabel = tr("toob_player_controls")
     Box(
         Modifier
             .fillMaxSize()
+            .semantics {
+                contentDescription = controlsLabel
+                onClick(controlsLabel) { player.toggleControls(); true }
+            }
             .pointerInput(player) {
                 fun side(x: Float) = if (x < size.width / 3f) -1 else if (x > size.width * 2f / 3f) 1 else 0
                 detectTapGestures(
@@ -198,7 +214,7 @@ internal fun BoxScope.VideoOverlay(
             }
     )
 
-    if (state.startLoading || state.buffering) LoadingLayer(state)
+    if (state.startLoading || state.buffering) LoadingLayer(state, player.current?.videoId)
 
     SeekFeedback(seekSide, seekCount, seekToken)
 
@@ -235,6 +251,7 @@ internal fun BoxScope.VideoOverlay(
 
     SkipOffer(player, full, Modifier.align(Alignment.BottomEnd))
     EndScreen(player, full, insets)
+    SleepScreen(player, full, insets, if (full) onFull else onMinimize)
 
     state.toast?.let {
         Box(Modifier.align(Alignment.TopCenter).padding(top = 14.dp).background(Color(0xE6202024), CircleShape).padding(horizontal = 16.dp, vertical = 9.dp)) { Txt(it, 13f, weight = 700) }
@@ -253,6 +270,7 @@ private fun TopRow(player: Player, full: Boolean, insets: PaddingValues, modifie
             Txt(state.title, 16f, weight = 700, spacing = -.01f)
             if (state.channel.isNotBlank()) Txt(state.channel, 12.5f, Modifier.padding(top = 1.dp), color = Color.White.copy(alpha = .72f))
         } else Spacer(Modifier.weight(1f))
+        SleepPill(player)
         CaptionsButton(state.subtitlesOn) { player.press(PlayerButtons.CC) }
         IconSpot(PlayerGlyphs.gear, tr("toob_tab_settings"), 24.dp, onClick = onSettings)
     }
@@ -268,7 +286,7 @@ private fun IconSpot(icon: ImageVector, label: String, size: Dp, area: Dp = 44.d
 @Composable
 private fun CaptionsButton(on: Boolean, onClick: () -> Unit) {
     val bar = animateFloatAsState(if (on) 1f else 0f, spring(.6f, 420f), label = "cc")
-    Box(Modifier.press(.86f, onClick = onClick).size(44.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.press(.86f, checked = on, onClick = onClick).size(44.dp), contentAlignment = Alignment.Center) {
         Glyph(PlayerGlyphs.captions, 26.dp, Color.White.copy(alpha = if (on) 1f else .62f), label = tr("toob_btn_subtitles"))
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(20.dp, 2.5.dp).graphicsLayer { scaleX = bar.value; alpha = bar.value }.background(AppColors.Accent, CircleShape))
     }
@@ -326,12 +344,25 @@ private fun PlayerLine(player: Player, full: Boolean, shown: Boolean, modifier: 
     val thick = animateFloatAsState(if (scrubbing) 1.9f else if (shown) 1f else .72f, spring(.7f, 500f), label = "thick")
     val knob = animateFloatAsState(if (scrubbing) 1.55f else if (shown) 1f else 0f, spring(.55f, 420f), label = "knob")
     val density = LocalDensity.current
+    val positionLabel = tr("toob_player_position")
+    val spoken = "${formatTime(state.positionMs / 1000)} / ${formatTime(state.durationMs / 1000)}"
+    val played = if (state.durationMs > 0) (state.positionMs / state.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     BoxWithConstraints(modifier.height(30.dp)) {
         val widthPx = with(density) { maxWidth.toPx() }
         if (scrubbing && state.durationMs > 0) ScrubPreview(state, full, widthPx)
         Box(
             Modifier
                 .fillMaxSize()
+                .semantics {
+                    contentDescription = positionLabel
+                    stateDescription = spoken
+                    progressBarRangeInfo = ProgressBarRangeInfo(played, 0f..1f)
+                    setProgress { fraction ->
+                        player.scrubTo(fraction)
+                        player.finishScrub()
+                        true
+                    }
+                }
                 .pointerInput(player) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -442,10 +473,12 @@ private fun BoxScope.SeekFeedback(side: Int, count: Int, token: Int) {
 }
 
 @Composable
-private fun LoadingLayer(state: PlayerUiState) {
+private fun LoadingLayer(state: PlayerUiState, videoId: String?) {
+    val source = LocalDeArrow.current
     if (state.startLoading) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             RemoteImage(state.thumbnailUrls, null, Modifier.fillMaxSize().graphicsLayer { alpha = if (state.waiting) .3f else .5f }, placeholder = Color.Black, decodeWidth = 960, decodeHeight = 540)
+            state.calm?.imageUrl?.let { RemoteImage(listOf(it), null, Modifier.fillMaxSize().graphicsLayer { alpha = if (state.waiting) .3f else .5f }, placeholder = Color.Transparent, decodeWidth = 960, decodeHeight = 540) { videoId?.let { id -> source?.imageFailed(id) } } }
         }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -485,6 +518,7 @@ private fun FullActions(player: Player, shown: Boolean, insets: PaddingValues, m
         enter = slideInVertically(tween(450, easing = Ease)) { it } + fadeIn(tween(300)), exit = slideOutVertically(tween(300, easing = Ease)) { it } + fadeOut(tween(200)),
     ) {
         val fill = Color.White.copy(alpha = .16f)
+        val comments = LocalFeatures.current.comments
         LazyRow(
             Modifier.fillMaxWidth().padding(bottom = insets.calculateBottomPadding() + 18.dp),
             contentPadding = PaddingValues(start = insets.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + 40.dp, end = 32.dp),
@@ -493,16 +527,16 @@ private fun FullActions(player: Player, shown: Boolean, insets: PaddingValues, m
             item {
                 Row(Modifier.height(40.dp).background(fill, CircleShape), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.press(.94f) { player.pressMeta(1) }.fillMaxHeight().padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Glyph(PhoneIcons.like, 19.dp, if (state.liked) AppColors.Accent else Color.White)
+                        Glyph(PhoneIcons.like, 19.dp, if (state.liked) AppColors.Accent else Color.White, label = tr("toob_like"))
                         if (state.likeCount.isNotBlank()) Txt(state.likeCount, 14f, weight = 600, tabular = true)
                     }
                     Box(Modifier.size(1.dp, 22.dp).background(Color.White.copy(alpha = .2f)))
                     Box(Modifier.press(.94f) { player.pressMeta(2) }.fillMaxHeight().padding(start = 12.dp, end = 14.dp), contentAlignment = Alignment.Center) {
-                        Glyph(PhoneIcons.dislike, 19.dp, if (state.disliked) AppColors.Accent else Color.White)
+                        Glyph(PhoneIcons.dislike, 19.dp, if (state.disliked) AppColors.Accent else Color.White, label = tr("toob_dislike"))
                     }
                 }
             }
-            if (state.hasComments) item { Pill(tr("toob_comments_pill"), PhoneIcons.comment, height = 40.dp, fill = fill) { player.pressMeta(3) } }
+            if (comments) item { Pill(tr("toob_comments_pill"), PhoneIcons.comment, height = 40.dp, fill = fill) { player.pressMeta(3) } }
             item { Pill(tr("toob_watch_later"), PlayerGlyphs.save, height = 40.dp, fill = fill) { player.watchLater() } }
             item { Pill(tr("toob_more_share"), PhoneIcons.share, height = 40.dp, fill = fill, onClick = extras.onShare) }
             item { RoundButton(PhoneIcons.dots, tr("toob_btn_more"), 40.dp, 19.dp, fill = fill) { player.press(PlayerButtons.MORE) } }
@@ -514,7 +548,7 @@ private fun FullActions(player: Player, shown: Boolean, insets: PaddingValues, m
 private fun SkipOffer(player: Player, full: Boolean, modifier: Modifier) {
     val pill = player.state.pill
     AnimatedVisibility(
-        pill != null && !player.state.pillLeaving, modifier.padding(start = 12.dp, end = if (full) 32.dp else 12.dp, bottom = if (full) 100.dp else 44.dp),
+        pill != null && !player.state.pillLeaving && !player.sleep.stopped, modifier.padding(start = 12.dp, end = if (full) 32.dp else 12.dp, bottom = if (full) 100.dp else 44.dp),
         enter = slideInVertically(spring(.7f, 400f)) { it } + fadeIn(), exit = slideOutVertically(tween(300)) { it } + fadeOut(tween(250)),
     ) {
         if (pill != null) Row(
@@ -542,7 +576,7 @@ private fun BoxScope.EndScreen(player: Player, full: Boolean, insets: PaddingVal
                 Txt(tr("toob_next_up").uppercase(), 11.5f, color = Color.White.copy(alpha = .7f), weight = 700, spacing = .08f)
                 Row(Modifier.padding(top = 8.dp).widthIn(max = 330.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(112.dp, 63.dp).clip(RoundedCornerShape(9.dp)).background(AppColors.SurfaceRaised), contentAlignment = Alignment.Center) {
-                        RemoteImage(listOf(next.imageUrl), null, Modifier.fillMaxSize())
+                        CalmImage(next.calmId, listOf(next.imageUrl), null, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(Color(0x59000000)))
                         val left = (state.endRemainingMs / 10_000f).coerceIn(0f, 1f)
                         Box(Modifier.size(38.dp).drawBehind {
@@ -554,7 +588,7 @@ private fun BoxScope.EndScreen(player: Player, full: Boolean, insets: PaddingVal
                         }
                     }
                     Column(Modifier.weight(1f, fill = false)) {
-                        Txt(next.title, 14f, weight = 700, lines = 2, line = 1.25f)
+                        Txt(rememberBranding(next.calmId)?.title ?: next.title, 14f, weight = 700, lines = 2, line = 1.25f)
                         if (next.channel.isNotBlank()) Txt(next.channel, 12f, Modifier.padding(top = 2.dp), color = Dim)
                     }
                 }
@@ -572,6 +606,45 @@ private fun BoxScope.EndScreen(player: Player, full: Boolean, insets: PaddingVal
     }
 }
 
+@Composable
+private fun SleepPill(player: Player) {
+    val label = player.sleepLabel() ?: return
+    val name = tr("toob_sleep_timer")
+    Row(
+        Modifier.press(.92f) { player.openSleepMenu() }.semantics { contentDescription = name; stateDescription = label }.padding(horizontal = 4.dp, vertical = 7.dp).height(30.dp)
+            .background(AppColors.Accent.copy(alpha = .9f), CircleShape).padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Glyph(PhoneIcons.moon, 15.dp)
+        Txt(label, 12.5f, weight = 800, tabular = true)
+    }
+}
+
+@Composable
+private fun BoxScope.SleepScreen(player: Player, full: Boolean, insets: PaddingValues, onDown: () -> Unit) {
+    AnimatedVisibility(player.sleep.stopped, Modifier.fillMaxSize(), enter = fadeIn(tween(400)), exit = fadeOut(tween(250))) {
+        Box(Modifier.fillMaxSize().background(Color(0xD6000000)).press(1f) {}) {
+            SleepNotice(Modifier.align(Alignment.Center)) { player.resume() }
+            Box(Modifier.align(Alignment.TopStart).then(if (full) Modifier.padding(insets).padding(start = 18.dp, top = 6.dp) else Modifier.padding(start = 4.dp, top = 4.dp))) {
+                IconSpot(PlayerGlyphs.down, if (full) tr("toob_fullscreen") else tr("toob_back"), 28.dp, alpha = .5f, onClick = onDown)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SleepNotice(modifier: Modifier, onResume: () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.25f))) {
+        Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Glyph(PhoneIcons.moon, 34.dp, Color(0xFFFF5A62))
+            Txt(tr("toob_sleep_paused"), 19f, Modifier.padding(top = 8.dp), weight = 800, lines = 2, line = 1.2f, spacing = -.02f, align = TextAlign.Center)
+            Txt(tr("toob_sleep_paused_body"), 13f, Modifier.padding(top = 4.dp), color = Dim, lines = 2, line = 1.3f, align = TextAlign.Center)
+            WhiteButton(tr("toob_continue_watching"), modifier = Modifier.padding(top = 12.dp), height = 40.dp, onClick = onResume)
+        }
+    }
+}
+
 private val Speeds = listOf(.25f, .5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
 private fun speedName(value: Float, normal: String): String {
@@ -579,8 +652,7 @@ private fun speedName(value: Float, normal: String): String {
     val hundred = (value * 100f).roundToInt()
     val whole = hundred / 100
     val rest = (hundred % 100).toString().padStart(2, '0').trimEnd('0')
-    val dot = Words.code in setOf("en", "ja", "zh", "zh-TW", "ko", "th", "he", "hi", "ms", "te", "bn", "ar", "fa")
-    return (if (rest.isEmpty()) "$whole" else "$whole${if (dot) "." else ","}$rest") + "×"
+    return (if (rest.isEmpty()) "$whole" else "$whole${Words.decimal}$rest") + "×"
 }
 
 @Composable
@@ -611,7 +683,7 @@ internal fun PlayerSettingsSheet(open: Boolean, player: Player?, wide: Boolean, 
 
 @Composable
 private fun SettingRow(icon: ImageVector, label: String, value: String?, toggle: Boolean? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().press(.985f, onClick = onClick).height(56.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().press(.985f, checked = toggle, onClick = onClick).height(56.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Glyph(icon, 24.dp)
         Txt(label, 15f, Modifier.weight(1f).padding(start = 16.dp), weight = 600)
         if (toggle != null) Toggle(toggle) else {

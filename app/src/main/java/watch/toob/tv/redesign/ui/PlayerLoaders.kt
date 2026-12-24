@@ -69,7 +69,11 @@ private fun BoxScope.WaitingNotice(state: PlayerUiState) {
             },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (state.channel.isNotBlank()) ChannelAvatar(url = state.channelIconUrl, initial = state.channel.take(1), size = 128)
+        val icon = state.channelIconUrl
+        if (icon != null) RemoteImage(
+            urls = remember(icon) { listOf(icon) }, contentDescription = null, modifier = Modifier.size(128.px).clip(CircleShape),
+            decodeWidth = 160, decodeHeight = 160, placeholder = Color.Transparent,
+        )
         PText(
             state.title, size = 64, weight = 900, spacing = -0.035f, maxLines = 3, lineHeight = 1.1f, align = TextAlign.Center,
             modifier = Modifier.padding(top = 40.px).width(1300.px),

@@ -79,6 +79,15 @@ public class CardDialog {
         mCard.addView(view, params);
     }
 
+    public void addNote(CharSequence text) {
+        TextView note = new TextView(mContext);
+        note.setText(text);
+        note.setTextColor(0x99FFFFFF);
+        note.setTextSize(TypedValue.COMPLEX_UNIT_PX, dp(14));
+        note.setTypeface(font(mContext));
+        addContent(note, 8);
+    }
+
     public TextView addButton(CharSequence label, View.OnClickListener listener) {
         if (mButtons.getParent() == null) {
             addContent(mButtons, 20);

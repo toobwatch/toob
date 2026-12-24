@@ -12,6 +12,7 @@ import watch.toob.mediaserviceinterfaces.data.MediaItem;
 import watch.toob.mediaserviceinterfaces.data.PlaylistInfo;
 import watch.toob.sharedutils.helpers.Helpers;
 import watch.toob.sharedutils.helpers.MessageHelpers;
+import watch.toob.sharedutils.locale.LocaleUtility;
 import watch.toob.sharedutils.mylogger.Log;
 import watch.toob.sharedutils.rx.RxHelper;
 import watch.toob.common.R;
@@ -31,14 +32,17 @@ import watch.toob.common.exoplayer.other.SubtitleManager.SubtitleStyle;
 import watch.toob.common.exoplayer.selector.FormatItem;
 import watch.toob.common.exoplayer.selector.FormatItem.VideoPreset;
 import watch.toob.common.misc.AppDataSourceManager;
+import watch.toob.common.misc.DeviceKind;
 import watch.toob.common.misc.MediaServiceManager;
 import watch.toob.common.prefs.SponsorBlockData;
 import watch.toob.common.prefs.GeneralData;
 import watch.toob.common.prefs.PlayerData;
 import watch.toob.common.prefs.PlayerTweaksData;
 import watch.toob.youtubeapi.service.YouTubeMediaItemService;
+import watch.toob.youtubeapi.service.YouTubeSignInService;
 import watch.toob.youtubeapi.playlist.impl.YouTubePlaylistInfo;
 
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -71,7 +75,6 @@ public class AppDialogUtil {
     private static final int SUBTITLE_STYLES_ID = 45;
     private static final int SUBTITLE_SIZE_ID = 46;
     private static final int SUBTITLE_POSITION_ID = 47;
-    private static final int FILE_PICKER_REQUEST_CODE = 205;
 
     public static void appendShareLinkDialogItem(Context context, AppDialogPresenter dialogPresenter, Video video) {
         appendShareLinkDialogItem(context, dialogPresenter, video, -1);
@@ -92,6 +95,8 @@ public class AppDialogUtil {
                         Utils.displayShareVideoDialog(context, video.videoId, positionSec == -1 ? Utils.toSec(video.getPositionMs()) : positionSec);
                     } else if (video.playlistId != null) {
                         Utils.displaySharePlaylistDialog(context, video.playlistId);
+                    } else if (video.isPlaylistAsChannel()) {
+                        Utils.displaySharePlaylistDialog(context, video.channelId.startsWith("VL") ? video.channelId.substring(2) : video.channelId);
                     } else if (video.channelId != null) {
                         Utils.displayShareChannelDialog(context, video.channelId);
                     }
@@ -464,7 +469,7 @@ public class AppDialogUtil {
         PlayerData playerData = PlayerData.instance(context);
 
         for (float pitch : pitchList) {
-            options.add(UiOptionItem.from(Helpers.toString(pitch),
+            options.add(UiOptionItem.from(formatNumber(context, pitch),
                     optionItem -> {
                         playerManager.setPitch(pitch);
                         playerData.setPitch(pitch);
@@ -512,7 +517,7 @@ public class AppDialogUtil {
 
         for (int scalePercent : Helpers.range(10, 200, 10)) {
             float scale = scalePercent / 100f;
-            options.add(UiOptionItem.from(String.format("%sx", scale),
+            options.add(UiOptionItem.from(formatNumber(context, scale) + "x",
                     optionItem -> {
                         playerData.setSubtitleScale(scale);
                         Utils.showPlayerControls(context, false);
@@ -723,7 +728,7 @@ public class AppDialogUtil {
         for (float speed : data.isLongSpeedListEnabled() ? Utils.SPEED_LIST_LONG :
                 data.isExtraLongSpeedListEnabled() ? Utils.SPEED_LIST_EXTRA_LONG : Utils.SPEED_LIST_SHORT) {
             items.add(UiOptionItem.from(
-                    String.valueOf(speed),
+                    formatSpeed(context, speed),
                     optionItem -> {
                         if (playbackController != null) {
                             playbackController.setSpeed(speed);
@@ -871,7 +876,7 @@ public class AppDialogUtil {
             float sec = durationMs / 1_000f;
             options.add(UiOptionItem.from(
                     durationMs == 0 ? context.getString(R.string.option_disabled)
-                            : context.getResources().getQuantityString(R.plurals.seconds, (int) sec, Helpers.toString(sec)),
+                            : formatQuantity(context, R.plurals.seconds, sec),
                     optionItem -> {
                         sponsorBlockData.setIgnoredDurationMs(durationMs);
                         onSetCallback.run();
@@ -880,6 +885,42 @@ public class AppDialogUtil {
         }
 
         return OptionCategory.from(IGNORE_DURATION_ID, OptionCategory.TYPE_RADIO_LIST, title, options);
+    }
+
+    public static void showLinkDialog(Context context, String title, String url) {
+        if (DeviceKind.isTouch(context)) {
+            Utils.openLink(context, url);
+            return;
+        }
+
+        AppDialogPresenter.instance(context).closeDialog();
+        QrDialog.show(context, title, url, url);
+    }
+
+    public static String formatSpeed(Context context, float speed) {
+        NumberFormat format = NumberFormat.getInstance(new Locale(LocaleUtility.getCurrentLocale(context).getLanguage()));
+        format.setMinimumFractionDigits(1);
+        format.setMaximumFractionDigits(2);
+        return format.format(speed) + "×";
+    }
+
+    public static String formatNumber(Context context, float value) {
+        NumberFormat format = NumberFormat.getInstance(LocaleUtility.getCurrentLocale(context));
+        format.setMaximumFractionDigits(2);
+        return format.format(value);
+    }
+
+    public static String formatQuantity(Context context, int pluralsResId, float value) {
+        int quantity = (int) value;
+
+        if (value != quantity) {
+            Locale locale = LocaleUtility.getCurrentLocale(context);
+            String language = locale.getLanguage();
+            boolean oneBelowTwo = language.equals("fr") || language.equals("hy") || (language.equals("pt") && !locale.getCountry().equals("PT"));
+            quantity = oneBelowTwo && value < 2 ? 1 : 3;
+        }
+
+        return context.getResources().getQuantityString(pluralsResId, quantity, formatNumber(context, value));
     }
 
     public static OptionCategory createSleepTimerCategory(Context context) {
@@ -891,7 +932,7 @@ public class AppDialogUtil {
         for (float sleepHours : Helpers.range(0, 10, 0.5f)) {
             options.add(UiOptionItem.from(
                     sleepHours == 0 ? context.getString(R.string.option_disabled)
-                            : context.getResources().getQuantityString(R.plurals.hours, (int) sleepHours, Helpers.toString(sleepHours)),
+                            : formatQuantity(context, R.plurals.hours, sleepHours),
                     option -> playerData.setSleepTimerHours(sleepHours),
                     Helpers.floatEquals(playerData.getSleepTimerHours(), sleepHours)));
         }
@@ -904,11 +945,15 @@ public class AppDialogUtil {
     }
 
     public static void showConfirmationDialog(Context context, String title, Runnable onConfirm, Runnable onCancel) {
+        showConfirmationDialog(context, null, title, null, onConfirm, onCancel);
+    }
+
+    public static void showConfirmationDialog(Context context, String kicker, String title, String text, Runnable onConfirm, Runnable onCancel) {
         AppDialogPresenter settingsPresenter = AppDialogPresenter.instance(context);
 
         List<OptionItem> options = new ArrayList<>();
 
-        options.add(UiOptionItem.from(context.getString(R.string.cancel),
+        options.add(UiOptionItem.from(context.getString(R.string.cancel), text,
                 option -> {
                     settingsPresenter.goBack();
                     onCancel.run();
@@ -921,6 +966,7 @@ public class AppDialogUtil {
                 }));
 
         settingsPresenter.appendStringsCategory(title, options);
+        settingsPresenter.setKicker(kicker);
 
         settingsPresenter.showDialog(title);
     }
@@ -929,12 +975,9 @@ public class AppDialogUtil {
         List<OptionItem> options = new ArrayList<>();
 
         for (int intervalMs : new int[] {1_000, 2_000, 3_000, 5_000, 7_000, 10_000, 15_000, 20_000, 30_000, 60_000}) {
-            options.add(UiOptionItem.from(context.getString(R.string.seek_interval_sec, Helpers.toString(intervalMs / 1_000f)),
+            options.add(UiOptionItem.from(context.getString(R.string.seek_interval_sec, formatNumber(context, intervalMs / 1_000f)),
                     optionItem -> {
                         playerData.setSeekIncrementMs(intervalMs);
-                        if (playerData.getSeekPreviewMode() == PlayerData.SEEK_PREVIEW_CAROUSEL_SLOW) {
-                            Utils.showNotCompatibleMessage(context, R.string.player_seek_preview_carousel_slow);
-                        }
                         if (closeOnSelect) {
                             dialogPresenter.closeDialog();
                         }
@@ -957,7 +1000,7 @@ public class AppDialogUtil {
                         videoPlaylistInfos -> showAddToPlaylistDialog(context, video, callback, videoPlaylistInfos, null),
                         error -> {
                             Log.e(TAG, "Get playlists error: %s", error.getMessage());
-                            MessageHelpers.showMessage(context, R.string.section_is_empty);
+                            MessageHelpers.showMessage(context, YouTubeSignInService.instance().isSigned() ? R.string.section_is_empty : R.string.msg_signed_users_only);
                         }
                 );
     }
@@ -971,6 +1014,7 @@ public class AppDialogUtil {
         AppDialogPresenter dialogPresenter = AppDialogPresenter.instance(context);
 
         appendPlaylistDialogContent(context, video, callback, dialogPresenter, playlistInfos);
+        dialogPresenter.setKicker("");
         dialogPresenter.showDialog(context.getString(R.string.dialog_add_to_playlist), onFinish);
     }
 
@@ -1072,6 +1116,7 @@ public class AppDialogUtil {
 
         dialogPresenter.appendRadioCategory(context.getString(R.string.playlist_order), options);
 
+        dialogPresenter.setKicker("");
         dialogPresenter.showDialog(context.getString(R.string.playlist_order));
     }
 
@@ -1089,10 +1134,10 @@ public class AppDialogUtil {
         Playlist playlist = Playlist.instance();
 
         for (Video video : playlist.getAll()) {
-            String title = video.getTitle();
+            String title = video.getTitle() != null ? video.getTitle() : video.getTitleFull();
             String author = video.getAuthor();
             options.add(UiOptionItem.from(
-                    String.format("%s - %s", title != null ? title : "...", author != null ? author : "..."),
+                    title == null ? author != null ? author : "..." : author == null || author.equals(title) ? title : title + " - " + author,
                     optionItem -> {
                         video.fromQueue = true;
                         onClick.onClick(video);
@@ -1104,6 +1149,7 @@ public class AppDialogUtil {
 
         settingsPresenter.appendRadioCategory(playbackQueueCategoryTitle, options);
 
+        settingsPresenter.setKicker("");
         settingsPresenter.showDialog(playbackQueueCategoryTitle);
     }
 }

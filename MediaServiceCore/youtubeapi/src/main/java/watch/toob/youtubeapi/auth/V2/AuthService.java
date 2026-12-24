@@ -11,6 +11,7 @@ import watch.toob.googlecommon.common.models.auth.info.AccountsList;
 import watch.toob.googlecommon.common.helpers.RetrofitHelper;
 import retrofit2.Call;
 
+import java.io.IOException;
 import java.util.List;
 
 public class AuthService {
@@ -71,7 +72,16 @@ public class AuthService {
         for (int i = 0; i < REFRESH_TOKEN_ATTEMPTS; i++) {
             Thread.sleep(REFRESH_TOKEN_ATTEMPT_INTERVAL_MS);
 
-            tokenResult = getAccessToken(deviceCode);
+            try {
+                tokenResult = getAccessToken(deviceCode);
+            } catch (IllegalStateException e) {
+                if (!(e.getCause() instanceof IOException)) {
+                    throw e;
+                }
+
+                Log.w(TAG, "Sign in check failed, trying again: %s", e.getCause().getClass().getSimpleName());
+                continue;
+            }
 
             if (tokenResult != null && tokenResult.getRefreshToken() != null) {
                 break;
@@ -81,14 +91,8 @@ public class AuthService {
         if (tokenResult != null && tokenResult.getRefreshToken() != null) {
             return tokenResult;
         } else {
-            String msg = String.format("Error. Refresh token is empty!\nDebug data: device code: %s, client id: %s, client secret: %s\nError msg: %s",
-                    deviceCode,
-                    mAppService.getClientId(),
-                    mAppService.getClientSecret(),
-                    tokenResult != null ? tokenResult.getError() : "");
-
-            Log.e(TAG, msg);
-            throw new IllegalStateException(msg);
+            Log.e(TAG, "Sign in was not confirmed in time");
+            throw new IllegalStateException("Sign in was not confirmed in time");
         }
     }
 

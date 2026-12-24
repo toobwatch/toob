@@ -11,6 +11,8 @@ import watch.toob.youtubeapi.browse.v2.gen.getFeedbackToken
 import watch.toob.youtubeapi.browse.v2.gen.getFeedbackTokens
 import watch.toob.youtubeapi.browse.v2.gen.getItems
 import watch.toob.youtubeapi.browse.v2.gen.getStyle
+import watch.toob.youtubeapi.browse.v2.gen.isAd
+import watch.toob.youtubeapi.browse.v2.gen.isAdChannelName
 import watch.toob.youtubeapi.next.v2.gen.getContinuationToken
 
 private const val BADGE_STYLE_LIVE = "LIVE"
@@ -18,6 +20,7 @@ private const val BADGE_STYLE_UPCOMING = "UPCOMING"
 private const val BADGE_STYLE_SHORTS = "SHORTS"
 private const val BADGE_STYLE_DEFAULT = "DEFAULT"
 private const val STATUS_STYLE_MOVIE = "BADGE_STYLE_TYPE_YPC"
+private const val STATUS_STYLE_AD = "BADGE_STYLE_TYPE_AD"
 private const val STATUS_STYLE_QUALITY = "BADGE_STYLE_TYPE_SIMPLE"
 private const val STATUS_STYLE_LIVE = "BADGE_STYLE_TYPE_LIVE_NOW"
 
@@ -101,6 +104,8 @@ internal fun VideoItem.getPlaylistIndex() = navigationEndpoint?.getIndex()
 internal fun VideoItem.isLive(): Boolean = STATUS_STYLE_LIVE == getStatusStyle() || BADGE_STYLE_LIVE == getBadgeStyle()
 internal fun VideoItem.isUpcoming() = BADGE_STYLE_UPCOMING == getBadgeStyle()
 internal fun VideoItem.isShorts() = BADGE_STYLE_SHORTS == getBadgeStyle()
+internal fun VideoItem.isAd() = navigationEndpoint?.reelWatchEndpoint?.isAd() == true
+        || badges?.any { it?.metadataBadgeRenderer?.style?.startsWith(STATUS_STYLE_AD) == true } == true
 internal fun VideoItem.isMovie() = STATUS_STYLE_MOVIE == getStatusStyle() && getVideoId() == null
 internal fun VideoItem.getFeedbackTokens() = menu?.getFeedbackTokens()
 private fun VideoItem.getStatusStyle() = badges?.firstNotNullOfOrNull { it?.metadataBadgeRenderer?.style }
@@ -156,9 +161,12 @@ internal fun TileItem.getTitle() = metadata?.tileMetadataRenderer?.title?.getTex
     ?: header?.tileHeaderRenderer?.thumbnailOverlays?.firstNotNullOfOrNull { it?.tileMetadataRenderer?.title?.getText() }
     ?: header?.trackTileHeaderRenderer?.title?.getText()
     ?: getShowMenuCommand()?.title?.getText()
-internal fun TileItem.getSubTitle() = metadata?.tileMetadataRenderer?.lines
+internal fun TileItem.getSubTitle() = getFirstBadgeLabel()?.takeIf { getVideoId() == null } ?: getShowMenuCommand()?.subtitle?.getText()
+internal fun TileItem.getOwnerName() = if (getContentType() == TILE_CONTENT_TYPE_CHANNEL) null else
+    getShowMenuCommand()?.subtitle?.getText()?.takeIf { it.isNotBlank() } ?: metadata?.tileMetadataRenderer?.lines?.takeIf { it.size > 1 }
+        ?.getOrNull(0)?.lineRenderer?.items?.singleOrNull()?.lineItemRenderer?.text?.getText()
+private fun TileItem.getFirstBadgeLabel() = metadata?.tileMetadataRenderer?.lines
     ?.map { it?.lineRenderer?.items?.getOrNull(0)?.lineItemRenderer?.badge?.metadataBadgeRenderer?.label }?.firstOrNull()
-    ?: getShowMenuCommand()?.subtitle?.getText()
 internal fun TileItem.getBadgeText() = header?.tileHeaderRenderer?.thumbnailOverlays
     ?.firstNotNullOfOrNull { it?.thumbnailOverlayTimeStatusRenderer?.text?.getText() }
     ?: header?.trackTileHeaderRenderer?.duration?.getText()
@@ -171,8 +179,24 @@ internal fun TileItem.getUserName() = null
 internal fun TileItem.getPublishedTime() = null
 internal fun TileItem.getViewCountText() =
     YouTubeHelper.createInfo(*metadata?.tileMetadataRenderer?.lines?.map {
-        ServiceHelper.combineItems(" ", *it?.lineRenderer?.items?.map { it?.lineItemRenderer?.text }?.toTypedArray() ?: emptyArray())
+        ServiceHelper.combineItems(" ", *it?.lineRenderer?.getTexts()?.toTypedArray() ?: emptyArray())
     }?.toTypedArray() ?: emptyArray())
+private fun TileMetadataRenderer.Line.LineRenderer.getTexts(): List<Any?>? = items?.let { parts ->
+    parts.mapIndexed { index, item ->
+        val text = item?.lineItemRenderer?.text
+        if (parts.getOrNull(index - 1)?.lineItemRenderer?.icon != null) text?.getLabeledText() else text?.getGroupedText()
+    }
+}
+private val FOUR_DIGITS = Regex("^\\d{4}(\\D|$)")
+private fun TextItem.getGroupedText(): String? = getText()?.withGroups(getAccessibilityLabel())
+private fun TextItem.getLabeledText(): String? = getText()?.withLabel(getAccessibilityLabel())
+private fun String.withGroups(label: String?): String =
+    if (label != null && FOUR_DIGITS.containsMatchIn(this) && label.filter { it.isDigit() } == filter { it.isDigit() }) label else this
+private fun String.withLabel(label: String?): String {
+    if (label.isNullOrBlank() || none { it.isDigit() }) return this
+    val words = label.split(' ', '\u00A0', '\u202F').filter { it.isNotEmpty() }
+    return if (!label.contains(this) && words.size == 3 && words[1].none { it.isDigit() } && startsWith(words[0])) "$this ${words[2]}" else label
+}
 internal fun TileItem.getUpcomingEventText() = null
 internal fun TileItem.getThumbnails() = header?.tileHeaderRenderer?.thumbnail ?: header?.trackTileHeaderRenderer?.thumbnail
 internal fun TileItem.getMovingThumbnails() = header?.tileHeaderRenderer?.let { it.movingThumbnail ?: it.onFocusThumbnail }
@@ -189,10 +213,12 @@ internal fun TileItem.isUpcoming() = BADGE_STYLE_UPCOMING == getBadgeStyle()
 internal fun TileItem.isMovie() = STATUS_STYLE_MOVIE == getStatusStyle() && getVideoId() == null
 internal fun TileItem.isShorts() = BADGE_STYLE_SHORTS == getBadgeStyle() || TILE_STYLE_SHORTS == getTileStyle()
         || REEL_STYLE_SHORTS == getReelStyle()
+internal fun TileItem.isAd() = onSelectCommand?.reelWatchEndpoint?.isAd() == true || metadata?.hasAdBadge() == true
 internal fun TileItem.isMix() = ICON_TYPE_MIX == getIconType()
 internal fun TileItem.getQuery() = onSelectCommand?.getQuery()
 private fun TileItem.Header.getBadgeStyle() = tileHeaderRenderer?.thumbnailOverlays?.firstNotNullOfOrNull { it?.thumbnailOverlayTimeStatusRenderer?.style }
 private fun TileItem.Header.getIconType() = tileHeaderRenderer?.thumbnailOverlays?.firstNotNullOfOrNull { it?.thumbnailOverlayTimeStatusRenderer?.icon?.getType() }
+private fun TileItem.Metadata.hasAdBadge() = tileMetadataRenderer?.lines?.any { it?.lineRenderer?.items?.any { it?.lineItemRenderer?.badge?.metadataBadgeRenderer?.style?.startsWith(STATUS_STYLE_AD) == true } == true }
 private fun TileItem.Metadata.getStatusStyle() = tileMetadataRenderer?.lines?.firstNotNullOfOrNull { it?.lineRenderer?.items?.firstNotNullOfOrNull { it?.lineItemRenderer?.badge?.metadataBadgeRenderer?.style } }
 private fun TileItem.getMenu() = menu ?: getShowMenuCommand()?.menu
 private fun TileItem.getTileStyle() = style
@@ -216,17 +242,31 @@ internal fun ChannelItem.getSubTitle() = subscriberCountText?.getText()
 internal fun ShortsItem.getTitle() = overlayMetadata?.primaryText?.getText()
 internal fun ShortsItem.getSubTitle() = overlayMetadata?.secondaryText?.getText()
 internal fun ShortsItem.getVideoId() = onTap?.innertubeCommand?.getVideoId()
+internal fun ShortsItem.isAd() = onTap?.innertubeCommand?.reelWatchEndpoint?.isAd() == true
 internal fun ShortsItem.getThumbnails() = onTap?.innertubeCommand?.getThumbnails()
 
 private const val LOCKUP_BADGE_STYLE_LIVE = "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"
 private const val LOCKUP_CONTENT_TYPE_PLAYLIST = "LOCKUP_CONTENT_TYPE_PLAYLIST"
+private const val LOCKUP_CONTENT_TYPE_PODCAST = "LOCKUP_CONTENT_TYPE_PODCAST"
+private const val LOCKUP_CONTENT_TYPE_ALBUM = "LOCKUP_CONTENT_TYPE_ALBUM"
+private const val LOCKUP_CONTENT_TYPE_CHANNEL = "LOCKUP_CONTENT_TYPE_CHANNEL"
 private const val LOCKUP_CONTENT_TYPE_SHORT = "LOCKUP_CONTENT_TYPE_SHORT"
+private const val MIX_PLAYLIST_PREFIX = "RD"
+private const val PLAYLIST_BROWSE_PREFIX = "VL"
+private const val CHANNEL_BROWSE_PREFIX = "UC"
 
 internal fun LockupItem.getTitle() = metadata?.lockupMetadataViewModel?.title?.getText()
 internal fun LockupItem.getSubTitle() = YouTubeHelper.createInfo(
     *metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows?.mapNotNull {
-        it?.metadataParts?.mapNotNull { it?.text?.getText() } }?.flatten()?.toTypedArray() ?: emptyArray<String>()
+        it?.metadataParts?.mapNotNull { part ->
+            val text = part?.text?.getText()
+            if (part?.leadingIcon != null) text?.withLabel(part.accessibilityLabel) else text?.withGroups(part.accessibilityLabel)
+        } }?.flatten()?.toTypedArray() ?: emptyArray<String>()
 )
+internal fun LockupItem.getOwnerName() = if (isChannel()) null else
+    rendererContext?.commandContext?.onLongPress?.innertubeCommand?.showMenuCommand?.subtitle?.getText()?.takeIf { it.isNotBlank() }
+        ?: metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows?.takeIf { it.size > 1 }
+            ?.getOrNull(0)?.metadataParts?.singleOrNull()?.text?.getText()
 internal fun LockupItem.getVideoId() = rendererContext?.getVideoId()
 internal fun LockupItem.getPlaylistId() = rendererContext?.getPlaylistId()
 internal fun LockupItem.getThumbnails() = getThumbnailView()?.image
@@ -238,7 +278,15 @@ internal fun LockupItem.isEmpty() = getPercentWatched() == 100 && getBadgeText()
 internal fun LockupItem.getFeedbackTokens() =
     metadata?.lockupMetadataViewModel?.menuButton?.buttonViewModel?.onTap?.innertubeCommand?.getFeedbackTokens()
 internal fun LockupItem.getChannelId() = rendererContext?.getBrowseId()
-internal fun LockupItem.isMix() = LOCKUP_CONTENT_TYPE_PLAYLIST == contentType
+    ?: getMenuChannelId()
+    ?: if (isPlaylist() && !contentId.isNullOrEmpty()) PLAYLIST_BROWSE_PREFIX + contentId else null
+internal fun LockupItem.isMix() = LOCKUP_CONTENT_TYPE_PLAYLIST == contentType && (getPlaylistId() ?: contentId)?.startsWith(MIX_PLAYLIST_PREFIX) == true
+internal fun LockupItem.isPlaylist() = getVideoId() == null
+        && Helpers.equalsAny(contentType, LOCKUP_CONTENT_TYPE_PLAYLIST, LOCKUP_CONTENT_TYPE_PODCAST, LOCKUP_CONTENT_TYPE_ALBUM)
+internal fun LockupItem.isChannel() = LOCKUP_CONTENT_TYPE_CHANNEL == contentType
+private fun LockupItem.getMenuChannelId() = if (getVideoId() == null) null else
+    rendererContext?.commandContext?.onLongPress?.innertubeCommand?.showMenuCommand?.menu?.getBrowseId()?.takeIf { it.startsWith(CHANNEL_BROWSE_PREFIX) }
+internal fun LockupItem.isAd() = rendererContext?.commandContext?.onTap?.innertubeCommand?.reelWatchEndpoint?.isAd() == true
 internal fun LockupItem.isShorts() = LOCKUP_CONTENT_TYPE_SHORT == contentType
 private fun LockupItem.getBadge() = getOverlays()?.firstNotNullOfOrNull { it?.thumbnailOverlayBadgeViewModel?.thumbnailBadges
     ?: it?.thumbnailBottomOverlayViewModel?.badges }?.firstNotNullOfOrNull { it?.thumbnailBadgeViewModel }
@@ -273,6 +321,10 @@ internal fun ItemWrapper.getType(): Int {
             TILE_CONTENT_TYPE_VIDEO -> MediaItem.TYPE_VIDEO
             else -> MediaItem.TYPE_UNDEFINED
         }
+    if (getLockupItem()?.isChannel() == true)
+        return MediaItem.TYPE_CHANNEL
+    if (getLockupItem()?.isPlaylist() == true)
+        return MediaItem.TYPE_PLAYLIST
 
     return MediaItem.TYPE_UNDEFINED
 }
@@ -293,6 +345,8 @@ internal fun ItemWrapper.getPercentWatched() = getVideoItem()?.getPercentWatched
 internal fun ItemWrapper.getStartTimeSeconds() = getVideoItem()?.getStartTimeSeconds() ?: getTileItem()?.getStartTimeSeconds()
 internal fun ItemWrapper.getUserName() = getVideoItem()?.getUserName() ?: getMusicItem()?.getUserName() ?: getTileItem()?.getUserName()
     ?: getRadioItem()?.getUserName()
+internal fun ItemWrapper.getOwnerName() = getVideoItem()?.getUserName() ?: getMusicItem()?.getUserName() ?: getTileItem()?.getOwnerName()
+    ?: getLockupItem()?.getOwnerName()
 internal fun ItemWrapper.getPublishedTime() = getVideoItem()?.getPublishedTimeText() ?: getMusicItem()?.getViewsAndPublished() ?: getTileItem()?.getPublishedTime()
 internal fun ItemWrapper.getViewCountText() = getVideoItem()?.getViewCount() ?: getMusicItem()?.getViewsCountText() ?: getTileItem()?.getViewCountText()
 internal fun ItemWrapper.getUpcomingEventText() = getVideoItem()?.getUpcomingEventText() ?: getMusicItem()?.getUpcomingEventText()
@@ -308,6 +362,8 @@ internal fun ItemWrapper.isUpcoming() = getVideoItem()?.isUpcoming() ?: getMusic
 internal fun ItemWrapper.isMovie() = getVideoItem()?.isMovie() ?: getTileItem()?.isMovie() ?: false
 internal fun ItemWrapper.isShorts() = reelItemRenderer != null || shortsLockupViewModel != null
         || getVideoItem()?.isShorts() ?: getTileItem()?.isShorts() ?: getLockupItem()?.isShorts() ?: false
+internal fun ItemWrapper.isAd() = getVideoItem()?.isAd() == true || getTileItem()?.isAd() == true || getShortsItem()?.isAd() == true
+        || getLockupItem()?.isAd() == true || isAdChannelName(getUserName())
 internal fun ItemWrapper.isMix() = getTileItem()?.isMix() ?: getLockupItem()?.isMix() ?: false
 internal fun ItemWrapper.getDescriptionText() = getTileItem()?.getRichTextTileText()
 internal fun ItemWrapper.getContinuationToken() = getTileItem()?.getContinuationToken() ?: getContinuationItem()?.getContinuationToken()

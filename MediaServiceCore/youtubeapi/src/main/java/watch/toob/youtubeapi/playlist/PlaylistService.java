@@ -9,6 +9,7 @@ import watch.toob.youtubeapi.playlist.models.PlaylistsResult;
 import java.util.List;
 
 import retrofit2.Call;
+import retrofit2.Response;
 
 public class PlaylistService {
     private final PlaylistApi mPlaylistManager;
@@ -87,6 +88,10 @@ public class PlaylistService {
         Call<ActionResult> wrapper =
                 mPlaylistManager.createPlaylist(PlaylistApiHelper.getCreatePlaylistQuery(playlistName, videoId));
 
-        RetrofitHelper.getWithErrors(wrapper);
+        Response<ActionResult> response = RetrofitHelper.getResponse(wrapper);
+
+        if (response == null || !response.isSuccessful()) {
+            throw new IllegalStateException("Can't create playlist: " + (response != null ? response.code() : "no response"));
+        }
     }
 }

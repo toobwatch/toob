@@ -12,7 +12,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 interface VideoEngine {
@@ -26,24 +28,30 @@ interface VideoEngine {
     val aspect: Float
     val captions: List<String>
 
+    var onTick: (() -> Unit)?
+        get() = null
+        set(value) = Unit
+
     fun load(url: String, title: String, artist: String, imageUrl: String?, startMs: Long)
+    fun retitle(title: String, imageUrl: String?, onImageFail: () -> Unit) = Unit
     fun play()
     fun pause()
     fun seek(ms: Long)
     fun speed(value: Float)
     fun limitHeight(height: Int)
     fun caption(index: Int?)
+    fun unload() = Unit
     fun release()
 
     @Composable
     fun Surface(modifier: Modifier)
 }
 
-class RelatedCard(val key: String, val title: String, val subtitle: String, val badge: String?, val imageUrl: String?)
+class RelatedCard(val key: String, val title: String, val subtitle: String, val badge: String?, val imageUrl: String?, val calmId: String? = null)
 
 class BarSegment(val start: Float, val end: Float, val color: Color)
 
-class NextVideo(val title: String, val channel: String, val imageUrl: String?)
+class NextVideo(val title: String, val channel: String, val imageUrl: String?, val calmId: String? = null)
 
 class SkipPill(val label: String, val color: Color, val undo: Boolean, val startMs: Long, val endMs: Long, val audio: Boolean = false, val action: String? = null)
 
@@ -56,13 +64,20 @@ object PlayerButtons {
     const val MORE = 8
 }
 
-class Menu(val title: String, val rows: List<MenuRow>)
+class Menu(private val plain: String, val rows: List<MenuRow>, val back: (() -> Unit)? = null, private val calm: (() -> String?)? = null) {
+    val title: String get() = calm?.invoke() ?: plain
+}
 
-class MenuRow(val title: String, val selected: Boolean = false, val drill: Boolean = false, val note: String? = null, val onClick: () -> Unit)
+class MenuRow(val title: String, val selected: Boolean = false, val drill: Boolean = false, val note: String? = null, val live: (() -> String?)? = null, val onClick: () -> Unit)
 
 @Stable
 class PlayerUiState {
-    var title by mutableStateOf("")
+    var plainTitle by mutableStateOf("")
+    internal var branding by mutableStateOf<Branding?>(null)
+    internal var calmId by mutableStateOf<String?>(null)
+    internal var source: DeArrow? = null
+    internal val calm: Branding? get() = branding?.takeIf { calmId?.let { id -> source?.usable(id) } != false }
+    val title: String get() = calm?.title ?: plainTitle
     var meta by mutableStateOf("")
     var channel by mutableStateOf("")
     var subscribers by mutableStateOf("")
@@ -81,7 +96,6 @@ class PlayerUiState {
     var qualityLabel by mutableStateOf("Auto")
     var speedLabel by mutableStateOf("1×")
     var visible by mutableStateOf(false)
-    val hasComments = true
     var startLoading by mutableStateOf(false)
     var waiting by mutableStateOf(false)
     var notice by mutableStateOf("")
@@ -105,16 +119,11 @@ class PlayerUiState {
     var teaser by mutableStateOf<Comment?>(null)
 }
 
-private class Kind(val word: String, val color: Color)
-
-private val Kinds = mapOf(
-    "sponsor" to Kind("Sponsor", Color(0xFF00D400)), "selfpromo" to Kind("Promo", Color(0xFFFFFF00)), "interaction" to Kind("Like & Abo", Color(0xFFCC00FF)),
-    "intro" to Kind("Intro", Color(0xFF00FFFF)), "outro" to Kind("Outro", Color(0xFF0202ED)), "music_offtopic" to Kind("Musik", Color(0xFFFF9900)),
-)
-
-class Player(
+internal class Player(
     private val tube: YouTube, private val store: Store, val engine: VideoEngine, private val scope: CoroutineScope,
+    private val dearrow: DeArrow, val sleep: SleepTimer,
     private val onChannel: (String) -> Unit, private val onComments: (String, String?) -> Unit, private val onMenu: (Menu?) -> Unit, private val onSignIn: (Ask) -> Unit,
+    private val screenReader: () -> Boolean = { false },
 ) {
     val state = PlayerUiState()
     var current: VideoCard? = null
@@ -127,10 +136,22 @@ class Player(
     private val skipped = HashSet<Segment>()
     private val history = ArrayList<VideoCard>()
     private var loading: Job? = null
+    private var describing: Job? = null
     private var hideAt = 0L
     private var pillUntil = 0L
     private var toastUntil = 0L
     private var stay = false
+    private var loadedId: String? = null
+    private var savedAt = 0L
+    private var savedPosition = -1L
+    private var kinds: Set<String> = emptySet()
+    private var askedBranding: String? = null
+    private var announced = ""
+    private var announcedArt: String? = null
+    private var retired = false
+    private var live = false
+    private var streamMs = 0L
+    private var segmentsFor: String? = null
     var speed = 1f
         private set
     var looping = false
@@ -143,10 +164,19 @@ class Player(
         }
     }
 
+    init {
+        engine.onTick = { checkSleep() }
+        state.source = dearrow
+    }
+
     fun open(card: VideoCard, remember: Boolean = true) {
+        savePosition()
+        loadedId = null
+        savedPosition = -1
         if (remember) current?.let { history += it }
         current = card
         loading?.cancel()
+        describing?.cancel()
         engine.pause()
         channelId = null
         commentsToken = null
@@ -154,8 +184,16 @@ class Player(
         skipped.clear()
         cards = emptyList()
         stay = false
+        askedBranding = null
+        retired = false
+        live = card.isLive
+        streamMs = 0
+        segmentsFor = null
+        sleep.resume()
         with(state) {
-            title = card.title
+            plainTitle = card.title
+            calmId = card.calmId
+            branding = dearrow.peek(card.calmId)
             channel = card.channel
             meta = card.meta.orEmpty()
             subscribers = ""
@@ -166,6 +204,7 @@ class Player(
             liked = false
             disliked = false
             subscribed = false
+            subtitlesOn = false
             thumbnailUrls = card.backdropUrls + listOfNotNull(card.thumbnailUrl)
             startLoading = true
             waiting = false
@@ -185,44 +224,70 @@ class Player(
             aspect = 16f / 9f
         }
         loading = scope.launch {
-            launch {
-                val stream = runCatching { tube.stream(card.videoId) }.getOrNull()
-                if (stream?.url == null) {
-                    state.notice = stream?.reason ?: tr("toob_try_again_later")
-                    state.waiting = true
-                    return@launch
-                }
-                applyQuality()
-                engine.load(stream.url, card.title, card.channel, card.thumbnailUrl ?: card.backdropUrls.firstOrNull(), store.get("pos-${card.videoId}")?.toLongOrNull() ?: 0L)
-                engine.speed(speed)
-                engine.play()
-                if (store.get("sponsor") != "off") {
-                    val found = tube.segments(card.videoId, stream.durationMs)
-                    segments = found
-                    state.segments = found.map { BarSegment(it.start, it.end, Kinds[it.category]?.color ?: Color.Gray) }
-                }
+            val stream = runCatching { tube.stream(card.videoId) }.getOrNull()
+            ensureActive()
+            if (stream?.live == true && sleep.mode == SleepTimer.END) {
+                sleep.choose(SleepTimer.OFF)
+                toast(tr("toob_sleep_off"))
             }
-            launch {
-                val details = runCatching { tube.details(card.videoId) }.getOrNull() ?: return@launch
-                channelId = details.channelId
-                commentsToken = details.commentsToken
-                cards = details.related
-                state.title = details.title.ifBlank { card.title }
-                state.channel = details.channel.ifBlank { card.channel }
-                state.channelIconUrl = details.avatarUrl
-                state.subscribers = details.subscribers
-                state.subscribed = details.subscribed
-                state.meta = details.meta
-                state.likeCount = details.likes
-                state.description = details.description
-                state.chapters = details.chapters
-                state.related = cards.map { RelatedCard(it.key, it.title, it.channel, it.duration, it.thumbnailUrl) }
-                state.next = cards.firstOrNull { it.browseId == null }?.let { NextVideo(it.title, it.channel, it.thumbnailUrl) }
-                details.commentsToken?.let { token -> runCatching { tube.comments(card.videoId, token) }.getOrNull()?.items?.firstOrNull()?.let { state.teaser = it } }
-                tube.dislikes(card.videoId)?.let { (likes, dislikes) ->
-                    if (state.likeCount.isBlank()) state.likeCount = likes
-                    state.dislikeCount = dislikes
-                }
+            if (stream?.url == null) {
+                state.notice = stream?.reason ?: tr("toob_try_again_later")
+                state.waiting = true
+                return@launch
+            }
+            applyQuality()
+            announced = state.title
+            announcedArt = card.thumbnailUrl ?: card.backdropUrls.firstOrNull()
+            engine.load(stream.url, announced, card.channel, announcedArt, store.get("pos-${card.videoId}")?.toLongOrNull() ?: 0L)
+            engine.speed(speed)
+            if (!sleep.stopped && !retired) engine.play()
+            loadedId = card.videoId
+            live = stream.live
+            streamMs = stream.durationMs
+            if (store.skippedKinds().isNotEmpty()) loadSegments(card.videoId)
+        }
+        describing = scope.launch { describe(card) }
+    }
+
+    private suspend fun describe(card: VideoCard): Boolean {
+        val details = runCatching { tube.details(card.videoId) }.getOrNull() ?: return false
+        currentCoroutineContext().ensureActive()
+        channelId = details.channelId
+        commentsToken = details.commentsToken
+        cards = details.related
+        state.plainTitle = details.title.ifBlank { card.title }
+        state.channel = details.channel.ifBlank { card.channel }
+        state.channelIconUrl = details.avatarUrl
+        state.subscribers = details.subscribers
+        state.subscribed = details.subscribed
+        state.meta = details.meta
+        state.likeCount = details.likes
+        state.description = details.description
+        state.chapters = details.chapters
+        state.related = cards.map { RelatedCard(it.key, it.title, it.channel, it.duration, it.thumbnailUrl, it.calmId) }
+        state.next = cards.firstOrNull { it.browseId == null }?.let { NextVideo(it.title, it.channel, it.thumbnailUrl, it.calmId) }
+        details.commentsToken?.let { token -> runCatching { tube.comments(card.videoId, token) }.getOrNull()?.items?.firstOrNull()?.let { currentCoroutineContext().ensureActive(); state.teaser = it } }
+        tube.dislikes(card.videoId)?.let { (likes, dislikes) ->
+            currentCoroutineContext().ensureActive()
+            if (state.likeCount.isBlank()) state.likeCount = likes
+            state.dislikeCount = dislikes
+        }
+        return true
+    }
+
+    fun relabel() {
+        val card = current ?: return
+        nameQuality(store.get("quality")?.toIntOrNull() ?: 0)
+        describing?.cancel()
+        describing = scope.launch {
+            if (state.waiting) launch {
+                val reason = runCatching { tube.stream(card.videoId) }.getOrNull()?.reason
+                ensureActive()
+                if (state.waiting) state.notice = reason ?: tr("toob_try_again_later")
+            }
+            for (pause in listOf(2_000L, 6_000L, 20_000L)) {
+                if (describe(card)) break
+                delay(pause)
             }
         }
     }
@@ -232,15 +297,146 @@ class Player(
             current?.let { open(it, remember = false) }
             return
         }
+        if (sleep.stopped) {
+            resume()
+            return
+        }
         if (engine.playing) engine.pause() else {
             if (engine.ended) engine.seek(0)
             engine.play()
         }
         state.playing = !state.playing
+        savePosition()
         keep()
     }
 
-    fun pause() = engine.pause()
+    fun pause() {
+        engine.pause()
+        savePosition()
+    }
+
+    private fun savePosition(time: Long = now()) {
+        val video = current ?: return
+        if (loadedId != video.videoId || state.startLoading) return
+        val position = engine.positionMs
+        val duration = engine.durationMs
+        if (duration <= 0 || position <= 5_000 || position == savedPosition) return
+        savedPosition = position
+        savedAt = time
+        val id = video.videoId
+        val value = if (position < duration * .95) position.toString() else null
+        store.put("pos-$id", value)
+        val kept = store.get("positions").orEmpty().split(',').filter { it.isNotEmpty() && it != id }.toMutableList()
+        if (value != null) kept += id
+        while (kept.size > 200) store.put("pos-${kept.removeAt(0)}", null)
+        store.put("positions", kept.joinToString(","))
+    }
+
+    fun retire() {
+        pause()
+        retired = true
+    }
+
+    fun revive() {
+        retired = false
+    }
+
+    private fun loadSegments(videoId: String) {
+        if (segmentsFor == videoId) return
+        segmentsFor = videoId
+        scope.launch {
+            val found = tube.segments(videoId, streamMs)
+            if (current?.videoId != videoId) return@launch
+            segments = found
+            kinds = store.skippedKinds()
+            paintSegments()
+        }
+    }
+
+    fun resume() {
+        sleep.resume()
+        val video = current ?: return
+        if (state.waiting) {
+            open(video, remember = false)
+            return
+        }
+        if (loadedId != video.videoId) return
+        if (engine.ended) {
+            if (!looping && store.get("autoplay") != "off" && state.next != null) {
+                playNext()
+                return
+            }
+            seek(0)
+        }
+        engine.play()
+        state.playing = true
+        keep()
+    }
+
+    private fun checkSleep() {
+        if (retired) return
+        val video = current ?: return
+        val ended = loadedId == video.videoId && !state.startLoading && engine.ended
+        if (!sleep.watch(engine.playing, ended)) return
+        engine.pause()
+        state.playing = false
+        state.endCard = false
+        state.pill = null
+        state.toast = null
+        state.visible = false
+        onMenu(null)
+        savePosition()
+    }
+
+    private fun paintSegments() {
+        state.segments = segments.filter { it.category in kinds }.map { BarSegment(it.start, it.end, SegmentKinds[it.category]?.color ?: Color.Gray) }
+    }
+
+    private fun checkBranding(video: VideoCard) {
+        val id = video.calmId ?: return
+        state.branding = dearrow.peek(id)
+        if (!dearrow.enabled) askedBranding = null
+        else if (askedBranding != id) {
+            askedBranding = id
+            scope.launch {
+                val found = dearrow.load(id, urgent = true) ?: return@launch
+                if (current?.videoId == id) state.branding = found
+            }
+        }
+    }
+
+    fun openSleepMenu() {
+        onMenu(Menu(tr("toob_sleep_timer"), (listOf(SleepTimer.OFF) + SleepTimer.MINUTES + listOfNotNull(SleepTimer.END.takeUnless { live })).map { value ->
+            val title = when (value) {
+                SleepTimer.OFF -> tr("toob_off")
+                SleepTimer.END -> tr("toob_sleep_end")
+                else -> tr("toob_sleep_minutes", value)
+            }
+            MenuRow(title, selected = sleep.mode == value, live = { if (value > 0 && sleep.mode == value) tr("toob_sleep_left", formatTime(sleep.secondsLeft)) else null }) {
+                sleep.choose(value)
+                onMenu(null)
+                toast(when (value) {
+                    SleepTimer.OFF -> tr("toob_sleep_off")
+                    SleepTimer.END -> tr("toob_sleep_set_end")
+                    else -> tr("toob_sleep_set", value)
+                })
+            }
+        }, back = { openMoreMenu() }))
+    }
+
+    private fun openMoreMenu() = onMenu(Menu(tr("toob_btn_more"), listOf(
+        MenuRow(tr("toob_btn_quality"), drill = true, note = state.qualityLabel) { qualityMenu() },
+        MenuRow(tr("toob_btn_speed"), drill = true, note = state.speedLabel) { speedMenu() },
+        MenuRow(tr("toob_btn_subtitles"), drill = true) { captionMenu() },
+        MenuRow(tr("toob_sleep_timer"), drill = true, live = { sleepLabel() ?: tr("toob_off") }) { openSleepMenu() },
+        MenuRow(tr("toob_more_channel")) { onMenu(null); openChannel() },
+    )))
+
+    fun sleepLabel(): String? = when (sleep.mode) {
+        SleepTimer.OFF -> null
+        SleepTimer.END -> tr("toob_sleep_until_end")
+        else -> formatTime(sleep.secondsLeft)
+    }
 
     fun hideControls() {
         state.visible = false
@@ -258,6 +454,7 @@ class Player(
 
     fun replay() {
         stay = false
+        sleep.resume()
         state.endCard = false
         seek(0)
         engine.play()
@@ -291,12 +488,7 @@ class Player(
             PlayerButtons.CC -> captionMenu()
             PlayerButtons.QUALITY -> qualityMenu()
             PlayerButtons.SPEED -> speedMenu()
-            PlayerButtons.MORE -> onMenu(Menu(tr("toob_btn_more"), listOf(
-                MenuRow(tr("toob_btn_quality"), drill = true, note = state.qualityLabel) { qualityMenu() },
-                MenuRow(tr("toob_btn_speed"), drill = true, note = state.speedLabel) { speedMenu() },
-                MenuRow(tr("toob_btn_subtitles"), drill = true) { captionMenu() },
-                MenuRow(tr("toob_more_channel")) { onMenu(null); openChannel() },
-            )))
+            PlayerButtons.MORE -> openMoreMenu()
         }
         keep()
     }
@@ -304,6 +496,10 @@ class Player(
     private fun applyQuality() {
         val height = store.get("quality")?.toIntOrNull() ?: 0
         engine.limitHeight(height)
+        nameQuality(height)
+    }
+
+    private fun nameQuality(height: Int) {
         state.qualityLabel = if (height == 0) tr("toob_quality_auto") else "${height}p"
     }
 
@@ -431,9 +627,19 @@ class Player(
         val time = now()
         if (state.toast != null && time > toastUntil) state.toast = null
         if (state.pill != null && time > pillUntil) state.pill = null
-        if (state.visible && state.scrubMs < 0 && time > hideAt) state.visible = false
+        if (state.visible && state.scrubMs < 0 && time > hideAt && !screenReader()) state.visible = false
         val video = current ?: return
-        if (state.waiting) return
+        if (retired) return
+        checkBranding(video)
+        checkSleep()
+        if (state.waiting || loadedId != video.videoId) return
+        val calmArt = state.calm?.imageUrl
+        val art = calmArt ?: video.thumbnailUrl ?: video.backdropUrls.firstOrNull()
+        if (announced != state.title || announcedArt != art) {
+            announced = state.title
+            announcedArt = art
+            engine.retitle(announced, art) { if (calmArt != null) video.calmId?.let(dearrow::imageFailed) }
+        }
         if (engine.failed) {
             state.notice = tr("toob_try_again_later")
             state.waiting = true
@@ -441,6 +647,7 @@ class Player(
             return
         }
         if (state.startLoading && engine.ready) state.startLoading = false
+        val stopped = state.playing && !engine.playing
         state.playing = engine.playing
         state.buffering = !state.startLoading && engine.playing && !engine.ready
         val position = engine.positionMs
@@ -450,30 +657,42 @@ class Player(
         state.bufferedMs = engine.bufferedMs
         if (engine.aspect > 0f) state.aspect = engine.aspect
         if (duration <= 0 || state.startLoading) return
-        if (position > 5_000) store.put("pos-${video.videoId}", if (position < duration * .95) position.toString() else null)
+        if (stopped || time - savedAt >= 5_000) savePosition(time)
 
-        segments.firstOrNull { position in it.startMs until it.endMs - 500 && it !in skipped }?.let { hit ->
+        val wanted = store.skippedKinds()
+        if (wanted != kinds) {
+            kinds = wanted
+            state.pill = null
+            paintSegments()
+            if (wanted.isNotEmpty()) loadSegments(video.videoId)
+        }
+        if (sleep.stopped) return
+
+        segments.firstOrNull { it.category in kinds && position in it.startMs until it.endMs - 500 && it !in skipped }?.let { hit ->
             skipped += hit
             engine.seek(hit.endMs)
-            val kind = Kinds[hit.category]
-            state.pill = SkipPill(kind?.word ?: hit.category, kind?.color ?: Color.Gray, true, hit.startMs, hit.endMs)
+            val kind = SegmentKinds[hit.category]
+            state.pill = SkipPill(kind?.let { tr(it.key) } ?: hit.category, kind?.color ?: Color.Gray, true, hit.startMs, hit.endMs)
             pillUntil = time + 5_000
         }
 
         val left = ((duration - position) / speed).toLong()
-        if (looping && engine.ended) {
+        val untilEnd = sleep.mode == SleepTimer.END
+        if (looping && !untilEnd && engine.ended) {
             seek(0)
             engine.play()
             return
         }
-        val autoplay = !looping && store.get("autoplay") != "off" && state.next != null && !stay && duration > 30_000
+        val autoplay = !looping && !untilEnd && store.get("autoplay") != "off" && state.next != null && !stay && duration > 30_000
         state.endCard = autoplay && left in 1..10_000 && !state.visible
         state.endRemainingMs = left
         if (engine.ended && autoplay) playNext()
     }
 
     fun close() {
+        savePosition()
         loading?.cancel()
+        describing?.cancel()
         ticker.cancel()
         engine.release()
     }

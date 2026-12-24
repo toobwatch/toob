@@ -9,6 +9,7 @@ import android.content.Intent;
 
 import androidx.annotation.NonNull;
 import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleOwner;
 
 import watch.toob.sharedutils.helpers.FileHelpers;
 import watch.toob.sharedutils.helpers.Helpers;
@@ -26,6 +27,7 @@ import watch.toob.common.app.presenters.SearchPresenter;
 import watch.toob.common.app.presenters.SplashPresenter;
 import watch.toob.common.app.presenters.base.BasePresenter;
 import watch.toob.common.app.presenters.dialogs.AppUpdatePresenter;
+import watch.toob.common.misc.ChildMode;
 import watch.toob.common.misc.MotherActivity;
 import watch.toob.common.utils.Utils;
 import watch.toob.youtubeapi.service.YouTubeServiceManager;
@@ -126,6 +128,10 @@ public class ViewManager {
     }
 
     public void startView(Class<?> viewClass, boolean forceStart) {
+        if (ChildMode.denyView(mContext, viewClass)) {
+            return;
+        }
+
         if (mViewHost != null && mViewHost.showView(viewClass)) {
             if (!mViewHost.isInFront()) {
                 startActivity(mRootActivity);
@@ -162,7 +168,9 @@ public class ViewManager {
                 parentActivity = getDefaultParent(activity);
             }
 
-            if (parentActivity == null || isPlayerOnlyModeEnabled()) {
+            boolean isPlayerParent = parentActivity != null && parentActivity == mViewMapping.get(PlaybackView.class) && parentActivity != activity.getClass();
+
+            if (parentActivity == null || (isPlayerOnlyModeEnabled() && !isPlayerParent)) {
                 Log.d(TAG, "Parent activity name doesn't stored in registry. Exiting to Home...");
 
                 mIsMoveToBackEnabled = true;
@@ -285,6 +293,10 @@ public class ViewManager {
         return mDefaultTop;
     }
 
+    public void onRootShown() {
+        mActivityStack.clear();
+    }
+
     public void removeTop(Activity activity) {
         mActivityStack.remove(activity.getClass());
     }
@@ -312,9 +324,9 @@ public class ViewManager {
     }
 
     public void clearCaches() {
+        LocaleUpdater.clearCache();
         YouTubeServiceManager.instance().invalidateCache();
         FileHelpers.deleteCache(mContext);
-        LocaleUpdater.clearCache();
     }
 
     public void properlyFinishTheApp(Context activity) {
@@ -423,6 +435,10 @@ public class ViewManager {
 
         if (view instanceof androidx.fragment.app.Fragment) {
             return ((androidx.fragment.app.Fragment) view).getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED);
+        }
+
+        if ((view instanceof SearchView || view instanceof AppDialogView) && view instanceof LifecycleOwner) {
+            return ((LifecycleOwner) view).getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED);
         }
 
         return false;

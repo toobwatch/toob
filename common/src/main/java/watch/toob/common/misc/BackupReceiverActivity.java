@@ -23,7 +23,6 @@ public class BackupReceiverActivity extends Activity {
 
         if (PermissionHelpers.hasStoragePermissions(this) || AppInfoHelpers.getRealSdkVersion(this) > 29) {
             restoreData();
-            finish();
         } else {
             mPendingHandler = this::restoreData;
             PermissionHelpers.verifyStoragePermissions(this);
@@ -34,23 +33,22 @@ public class BackupReceiverActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
 
-        mRestoreHelper.handleIncomingZip(intent);
+        mRestoreHelper.handleIncomingZip(intent, this::finish);
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         if (requestCode == PermissionHelpers.REQUEST_EXTERNAL_STORAGE) {
-            if (grantResults.length >= 1 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                if (mPendingHandler != null) {
-                    mPendingHandler.run();
-                    mPendingHandler = null;
-                }
+            if (grantResults.length >= 1 && grantResults[0] == PackageManager.PERMISSION_GRANTED && mPendingHandler != null) {
+                mPendingHandler.run();
+                mPendingHandler = null;
+            } else {
+                finish();
             }
-            finish();
         }
     }
 
     private void restoreData() {
-        mRestoreHelper.handleIncomingZip(getIntent());
+        mRestoreHelper.handleIncomingZip(getIntent(), this::finish);
     }
 }

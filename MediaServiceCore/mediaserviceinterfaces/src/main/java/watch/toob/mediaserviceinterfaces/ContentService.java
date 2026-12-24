@@ -33,6 +33,7 @@ public interface ContentService {
     Observable<List<String>> getSearchTagsObserve(String searchText);
     Observable<MediaGroup> getSubscriptionsObserve();
     Observable<MediaGroup> getRssFeedObserve(String... channelIds);
+    Observable<MediaGroup> getSubscriptionFeedObserve(List<String> channelIds);
     Observable<MediaGroup> getRecommendedObserve();
     Observable<MediaGroup> getHistoryObserve();
     Observable<List<MediaGroup>> getHomeObserve();

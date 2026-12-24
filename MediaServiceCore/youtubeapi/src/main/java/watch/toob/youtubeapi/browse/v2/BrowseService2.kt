@@ -136,7 +136,8 @@ internal open class BrowseService2 {
 
         return RetrofitHelper.get(firstResult, auth) ?.let { firstItem ->
             val result = continueShortsWeb(firstItem.getContinuationToken(), auth)
-            result?.mediaItems?.add(0, ShortsMediaItem(null, firstItem))
+            if (!firstItem.isAd())
+                result?.mediaItems?.add(0, ShortsMediaItem(null, firstItem))
 
             if (auth)
                 getSubscribedShortsWeb()?.let { result?.mediaItems?.addAll(0, it) }
@@ -221,11 +222,11 @@ internal open class BrowseService2 {
             val result = mutableListOf<MediaItem?>()
 
             it.getItems()?.forEach {
-                if (it?.videoId != null && it.params != null) {
+                if (it?.videoId != null && it.params != null && !it.isAd()) {
                     val details = mBrowseApi?.getReelResult(BrowseApiHelper.getReelDetailsQuery(AppClient.WEB, it.videoId, it.params))
 
                     RetrofitHelper.get(details, auth)?.let {
-                            info -> result.add(ShortsMediaItem(it, info))
+                            info -> if (!info.isAd()) result.add(ShortsMediaItem(it, info))
                     }
                 }
             }
@@ -238,24 +239,28 @@ internal open class BrowseService2 {
         return getChannelVideosTV(channelId) ?: getChannelVideosWeb(channelId)
     }
 
-    private fun getChannelVideosTV(channelId: String?): MediaGroup? {
+    fun getChannelVideosAll(channelId: String?): MediaGroup? {
+        return getChannelVideosTV(channelId, MediaGroup.TYPE_UNDEFINED) ?: getChannelVideosWeb(channelId, type = MediaGroup.TYPE_UNDEFINED)
+    }
+
+    private fun getChannelVideosTV(channelId: String?, type: Int = MediaGroup.TYPE_CHANNEL_UPLOADS): MediaGroup? {
         if (channelId == null) {
             return null
         }
 
-        val rows = getBrowseRowsTV({ BrowseApiHelper.getChannelVideosQuery(it, channelId) }, MediaGroup.TYPE_CHANNEL_UPLOADS)?.first
+        val rows = getBrowseRowsTV({ BrowseApiHelper.getChannelVideosQuery(it, channelId) }, type)?.first
         val firstRow = rows?.firstOrNull()
         return firstRow?.let { if (it.nextPageKey != null) it else
-            MergedMediaGroup(MediaGroupOptions.create(MediaGroup.TYPE_CHANNEL_UPLOADS), rows.getOrNull(1), it)
+            MergedMediaGroup(MediaGroupOptions.create(type), rows.getOrNull(1), it)
         }
     }
 
-    private fun getChannelVideosWeb(channelId: String?, auth: Boolean = false): MediaGroup? {
+    private fun getChannelVideosWeb(channelId: String?, auth: Boolean = false, type: Int = MediaGroup.TYPE_CHANNEL_UPLOADS): MediaGroup? {
         if (channelId == null) {
             return null
         }
 
-        val options = MediaGroupOptions.create(MediaGroup.TYPE_CHANNEL_UPLOADS)
+        val options = MediaGroupOptions.create(type)
         val videos = mBrowseApi.getBrowseResult(BrowseApiHelper.getChannelVideosQuery(AppClient.WEB, channelId))
         val live = mBrowseApi.getBrowseResult(BrowseApiHelper.getChannelLiveQuery(AppClient.WEB, channelId))
 
@@ -276,14 +281,14 @@ internal open class BrowseService2 {
         return RetrofitHelper.get(videos)?.let { BrowseMediaGroup(it, MediaGroupOptions.create(MediaGroup.TYPE_CHANNEL_UPLOADS)) }
     }
 
-    fun getChannelLive(channelId: String?): MediaGroup? {
+    fun getChannelLive(channelId: String?, type: Int = MediaGroup.TYPE_CHANNEL_UPLOADS): MediaGroup? {
         if (channelId == null) {
             return null
         }
 
         val live = mBrowseApi.getBrowseResult(BrowseApiHelper.getChannelLiveQuery(AppClient.WEB, channelId))
 
-        return RetrofitHelper.get(live)?.let { LiveMediaGroup(it, MediaGroupOptions.create(MediaGroup.TYPE_CHANNEL_UPLOADS)) }
+        return RetrofitHelper.get(live)?.let { LiveMediaGroup(it, MediaGroupOptions.create(type)) }
     }
 
     fun getChannelSearch(channelId: String?, query: String?): MediaGroup? {

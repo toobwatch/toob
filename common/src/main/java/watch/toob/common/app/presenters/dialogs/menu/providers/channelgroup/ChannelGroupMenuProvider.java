@@ -129,6 +129,7 @@ public class ChannelGroupMenuProvider extends ContextMenuProvider {
         }
 
         dialogPresenter.appendCheckedCategory(getContext().getString(getTitleResId()), options);
+        dialogPresenter.setKicker("");
         dialogPresenter.showDialog(getContext().getString(getTitleResId()));
     }
 

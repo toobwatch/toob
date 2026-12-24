@@ -322,9 +322,9 @@ public class FileHelpers {
         }
     }
 
-    public static void streamToFile(InputStream is, File destination) {
+    public static boolean streamToFile(InputStream is, File destination) {
         if (is == null || destination == null) {
-            return;
+            return false;
         }
 
         FileOutputStream fos = null;
@@ -359,7 +359,7 @@ public class FileHelpers {
 
         if (!written) {
             tempFile.delete();
-            return;
+            return false;
         }
 
         if (!tempFile.renameTo(destination)) {
@@ -368,12 +368,15 @@ public class FileHelpers {
             if (!tempFile.renameTo(destination)) {
                 Log.e(TAG, "Unable to rename %s to %s", tempFile.getName(), destination.getName());
                 tempFile.delete();
+                return false;
             }
         }
+
+        return true;
     }
 
-    public static void stringToFile(String is, File destination) {
-        streamToFile(toStream(is), destination);
+    public static boolean stringToFile(String is, File destination) {
+        return streamToFile(toStream(is), destination);
     }
 
     public static String toString(InputStream in) {

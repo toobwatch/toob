@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import watch.toob.common.app.models.local.ChannelFaces
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
@@ -25,16 +26,19 @@ data class ChannelHeader(
 object ChannelHeaderRepository {
     private const val TAG = "ToobChannel"
     private const val URL_BROWSE = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"
-    private const val CLIENT_VERSION = "2.20241210.01.00"
     private val cache = LruCache<String, ChannelHeader>(32)
 
     suspend fun load(channelId: String): ChannelHeader? {
-        cache.get(channelId)?.let { return it }
+        val key = "$channelId ${Locale.getDefault()}"
+        cache.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching { fetch(channelId) }
                 .onFailure { Log.w(TAG, "header for $channelId failed", it) }
                 .getOrNull()
-                ?.also { cache.put(channelId, it) }
+                ?.also {
+                    cache.put(key, it)
+                    ChannelFaces.learn(channelId, it.title, it.avatarUrl)
+                }
         }
     }
 
@@ -43,7 +47,7 @@ object ChannelHeaderRepository {
         val body = JSONObject()
             .put("context", JSONObject().put("client", JSONObject()
                 .put("clientName", "WEB")
-                .put("clientVersion", CLIENT_VERSION)
+                .put("clientVersion", WebVersion.current())
                 .put("hl", locale.language.ifBlank { "de" })
                 .put("gl", locale.country.ifBlank { "DE" })))
             .put("browseId", channelId)
@@ -79,21 +83,23 @@ object ChannelHeaderRepository {
 
     private fun parse(header: JSONObject): ChannelHeader? {
         header.optJSONObject("pageHeaderRenderer")?.optJSONObject("content")?.optJSONObject("pageHeaderViewModel")?.let { vm ->
-            val parts = ArrayList<String>()
+            val rows = ArrayList<List<String>>()
             vm.path("metadata", "contentMetadataViewModel")?.optJSONArray("metadataRows")?.forEachObject { row ->
+                val texts = ArrayList<String>()
                 row.optJSONArray("metadataParts")?.forEachObject { part ->
-                    part.optJSONObject("text")?.optString("content")?.takeIf { it.isNotBlank() }?.let(parts::add)
+                    part.optJSONObject("text")?.optString("content")?.takeIf { it.isNotBlank() }?.let(texts::add)
                 }
+                rows.add(texts)
             }
+            val parts = rows.flatten()
+            val counts = countsOf(rows)
             return ChannelHeader(
                 title = vm.path("title", "dynamicTextViewModel", "text")?.optString("content")?.ifBlank { null },
                 handle = parts.firstOrNull { it.startsWith("@") },
                 avatarUrl = bestImage(vm.path("image", "decoratedAvatarViewModel", "avatar", "avatarViewModel", "image")?.optJSONArray("sources"), 400),
                 bannerUrl = bestImage(vm.path("banner", "imageBannerViewModel", "image")?.optJSONArray("sources"), 2200),
-                subscribers = parts.firstOrNull { it.contains("Abonnent", true) || it.contains("subscriber", true) }
-                    ?: parts.filter { p -> !p.startsWith("@") && p.any { it.isDigit() } }.getOrNull(0),
-                videos = parts.firstOrNull { it.contains("Video", true) && !it.startsWith("@") }
-                    ?: parts.filter { p -> !p.startsWith("@") && p.any { it.isDigit() } }.getOrNull(1),
+                subscribers = counts.first,
+                videos = counts.second,
             )
         }
         header.optJSONObject("c4TabbedHeaderRenderer")?.let { h ->
@@ -108,6 +114,18 @@ object ChannelHeaderRepository {
         }
         return null
     }
+
+    private fun countsOf(rows: List<List<String>>): Pair<String?, String?> {
+        val plain = rows.map { row -> row.filterNot { it.startsWith("@") } }
+        plain.firstOrNull { row -> row.size >= 2 && hasDigit(row[0]) }?.let { return it[0] to it[1] }
+        val parts = plain.flatten()
+        val numbers = parts.filter(::hasDigit)
+        val videos = parts.firstOrNull { it.contains("Video", true) } ?: numbers.getOrNull(1)
+        val subscribers = parts.firstOrNull { it.contains("Abonnent", true) || it.contains("subscriber", true) } ?: numbers.firstOrNull { it != videos }
+        return subscribers to videos
+    }
+
+    private fun hasDigit(text: String) = text.any { it.isDigit() }
 
     private fun bestImage(sources: JSONArray?, maxWidth: Int): String? {
         if (sources == null || sources.length() == 0) return null

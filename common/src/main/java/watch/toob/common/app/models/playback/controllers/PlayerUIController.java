@@ -20,6 +20,8 @@ import watch.toob.sharedutils.rx.RxHelper;
 import watch.toob.common.R;
 import watch.toob.common.app.models.data.Video;
 import watch.toob.common.app.models.data.VideoGroup;
+import watch.toob.common.app.models.local.ChannelFaces;
+import watch.toob.common.app.models.local.LocalSubscriptions;
 import watch.toob.common.app.models.playback.BasePlayerController;
 import watch.toob.common.app.models.playback.manager.PlayerConstants;
 import watch.toob.common.app.models.playback.manager.PlayerUI;
@@ -36,6 +38,7 @@ import watch.toob.common.exoplayer.selector.FormatItem;
 import watch.toob.common.exoplayer.selector.track.SubtitleTrack;
 import watch.toob.common.misc.MediaServiceManager;
 import watch.toob.common.misc.ScreensaverManager;
+import watch.toob.common.prefs.BlockedChannelData;
 import watch.toob.common.prefs.PlayerData;
 import watch.toob.common.prefs.SearchData;
 import watch.toob.common.utils.AppDialogUtil;
@@ -59,6 +62,7 @@ public class PlayerUIController extends BasePlayerController {
     private boolean mEngineReady;
     private boolean mDebugViewEnabled;
     private boolean mIsMetadataLoaded;
+    private String mChannelImageUrl;
     private long mOverlayHideTimeMs;
     private final Runnable mSuggestionsResetHandler = () -> {
         if (getPlayer() == null) {
@@ -358,6 +362,8 @@ public class PlayerUIController extends BasePlayerController {
         }
 
         mIsMetadataLoaded = true;
+        mChannelImageUrl = metadata.getAuthorImageUrl();
+        ChannelFaces.learn(metadata.getChannelId(), metadata.getAuthor(), mChannelImageUrl);
         if (getPlayerData().getSeekPreviewMode() != PlayerData.SEEK_PREVIEW_NONE) {
             getPlayer().loadStoryboard();
         }
@@ -369,7 +375,8 @@ public class PlayerUIController extends BasePlayerController {
         setPlaylistAddButtonStateCached();
         setSubtitleButtonState();
         getPlayer().setButtonState(R.id.action_rotate, getPlayerData().getRotationAngle() == 0 ? PlayerUI.BUTTON_OFF : PlayerUI.BUTTON_ON);
-        getPlayer().setButtonState(R.id.action_subscribe, metadata.isSubscribed() ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
+        boolean isSubscribed = LocalSubscriptions.isActive() ? LocalSubscriptions.contains(metadata.getChannelId()) : metadata.isSubscribed();
+        getPlayer().setButtonState(R.id.action_subscribe, isSubscribed ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
         getPlayer().setButtonState(R.id.action_afr, getPlayerData().isAfrEnabled() ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
     }
 
@@ -499,6 +506,7 @@ public class PlayerUIController extends BasePlayerController {
 
         dialogPresenter.appendLongTextCategory(title, UiOptionItem.from(description));
 
+        dialogPresenter.setKicker("");
         dialogPresenter.showDialog(title);
     }
 
@@ -518,7 +526,9 @@ public class PlayerUIController extends BasePlayerController {
         AppDialogUtil.appendShareQRLinkDialogItem(getContext(), dialogPresenter, getVideo(), positionSec);
         AppDialogUtil.appendShareEmbedLinkDialogItem(getContext(), dialogPresenter, getVideo(), positionSec);
 
-        dialogPresenter.showDialog(getVideo().getTitle());
+        String title = video.getTitle() != null ? video.getTitle() : video.getTitleFull();
+        dialogPresenter.setKicker("");
+        dialogPresenter.showDialog(title != null ? title : getContext().getString(R.string.share_link));
     }
 
     private void onSearchClicked() {
@@ -548,7 +558,7 @@ public class PlayerUIController extends BasePlayerController {
         settingsPresenter.appendRadioCategory(videoAspectCategory.title, videoAspectCategory.options);
         settingsPresenter.appendRadioCategory(videoZoomCategory.title, videoZoomCategory.options);
         settingsPresenter.appendRadioCategory(videoRotateCategory.title, videoRotateCategory.options);
-        settingsPresenter.showDialog(getContext().getString(R.string.video_aspect));
+        settingsPresenter.showDialog(getContext().getString(R.string.toob_video_zoom_title));
     }
 
     private void onPipClicked() {
@@ -725,7 +735,7 @@ public class PlayerUIController extends BasePlayerController {
                 case PlayerData.OK_TOGGLE_SPEED:
                     getMainController().onButtonClicked(R.id.action_video_speed, getPlayer().getButtonState(R.id.action_video_speed));
                     float speed = getPlayerData().getSpeed();
-                    MessageHelpers.showMessage(getContext(), String.format("%sx", speed));
+                    MessageHelpers.showMessage(getContext(), AppDialogUtil.formatSpeed(getContext(), speed));
                     return true;
             }
         }
@@ -790,8 +800,8 @@ public class PlayerUIController extends BasePlayerController {
 
     private boolean handleUpDownSkip(int keyCode) {
         if (getPlayer() == null || getPlayer().isOverlayShown() || getVideo() == null
-                || (getVideo().belongsToShortsGroup() && !getPlayerTweaksData().isQuickSkipShortsAltEnabled()
-                    || (!getVideo().belongsToShortsGroup() && !getPlayerTweaksData().isQuickSkipVideosAltEnabled()))) {
+                || (VideoLoaderController.isSingleShorts(getVideo()) && !getPlayerTweaksData().isQuickSkipShortsAltEnabled()
+                    || (!VideoLoaderController.isSingleShorts(getVideo()) && !getPlayerTweaksData().isQuickSkipVideosAltEnabled()))) {
             return false;
         }
 
@@ -810,7 +820,7 @@ public class PlayerUIController extends BasePlayerController {
 
     private boolean handleUpSkip(int keyCode) {
         if (getPlayer() == null || getPlayer().isOverlayShown() || getVideo() == null
-                || getVideo().belongsToShortsGroup() || !getPlayerTweaksData().isQuickSkipChaptersEnabled()) {
+                || VideoLoaderController.isSingleShorts(getVideo()) || !getPlayerTweaksData().isQuickSkipChaptersEnabled()) {
             return false;
         }
 
@@ -1003,6 +1013,21 @@ public class PlayerUIController extends BasePlayerController {
             return;
         }
 
+        if (LocalSubscriptions.isActive()) {
+            String channelId = getVideo().channelId;
+
+            if (!BlockedChannelData.isChannelId(channelId)) {
+                getPlayer().setButtonState(R.id.action_subscribe, PlayerUI.BUTTON_OFF);
+                MessageHelpers.showMessage(getContext(), R.string.msg_player_unknown_error);
+                return;
+            }
+
+            boolean isSubscribed = LocalSubscriptions.toggle(getContext(), channelId, getVideo().getAuthor(), mChannelImageUrl);
+            getVideo().isSubscribed = isSubscribed;
+            getPlayer().setButtonState(R.id.action_subscribe, isSubscribed ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
+            return;
+        }
+
         if (buttonState == PlayerUI.BUTTON_OFF) {
             callMediaItemObservable(mMediaItemService::subscribeObserve);
         } else {
@@ -1114,7 +1139,10 @@ public class PlayerUIController extends BasePlayerController {
         for (NotificationState item : getVideo().notificationStates) {
             items.add(UiOptionItem.from(item.getTitle(), optionItem -> {
                 if (optionItem.isSelected()) {
-                    MediaServiceManager.instance().setNotificationState(item, error -> MessageHelpers.showMessage(getContext(), error.getLocalizedMessage()));
+                    MediaServiceManager.instance().setNotificationState(item, error -> {
+                        Log.e(TAG, "setNotificationState error: %s", error.getMessage());
+                        MessageHelpers.showMessage(getContext(), R.string.toob_player_notify_failed);
+                    });
                     getVideo().isSubscribed = true;
                     getPlayer().setButtonState(R.id.action_subscribe, PlayerUI.BUTTON_ON);
                 }
@@ -1122,6 +1150,7 @@ public class PlayerUIController extends BasePlayerController {
         }
 
         settingsPresenter.appendRadioCategory(getContext().getString(R.string.header_notifications), items);
+        settingsPresenter.setKicker("");
         settingsPresenter.showDialog(getContext().getString(R.string.header_notifications));
     }
 

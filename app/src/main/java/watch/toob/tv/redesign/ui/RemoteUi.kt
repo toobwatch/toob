@@ -134,12 +134,15 @@ internal fun BlockedScreen(message: String, onUpdate: () -> Unit, onExit: () -> 
     val labels = listOf(stringResource(CR.string.check_for_updates), stringResource(CR.string.toob_blocked_exit))
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler { onExit() }
+    val title = stringResource(CR.string.toob_blocked_title)
+    val body = message.ifBlank { stringResource(CR.string.toob_blocked_body) }
     Box(
         Modifier
             .fillMaxSize()
             .background(AppColors.Background)
             .focusRequester(focus)
             .focusable()
+            .spoken { spokenText(labels[selected], title, body) }
             .onPreviewKeyEvent { e ->
                 if (e.key == Key.Back || e.key == Key.Escape) return@onPreviewKeyEvent false
                 if (e.type == KeyEventType.KeyDown) when {
@@ -154,11 +157,11 @@ internal fun BlockedScreen(message: String, onUpdate: () -> Unit, onExit: () -> 
         Column(Modifier.align(Alignment.Center).width(620.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             BrandMark(Modifier.staggerIn(0))
             Text(
-                stringResource(CR.string.toob_blocked_title), color = Color.White, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold,
+                title, color = Color.White, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-1.2).sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 30.dp).staggerIn(80),
             )
             Text(
-                message.ifBlank { stringResource(CR.string.toob_blocked_body) }, color = Color.White.copy(alpha = 0.74f), fontSize = 16.sp, lineHeight = 24.sp,
+                body, color = Color.White.copy(alpha = 0.74f), fontSize = 16.sp, lineHeight = 24.sp,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp).staggerIn(160),
             )
             Row(Modifier.padding(top = 30.dp).staggerIn(240), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

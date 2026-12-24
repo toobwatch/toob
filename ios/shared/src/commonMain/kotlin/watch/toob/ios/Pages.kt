@@ -59,8 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-private const val HERO_MS = 6500
-
 internal class PageMetrics(val width: Dp, val height: Dp, val top: Dp, val bottom: Dp, val wide: Boolean) {
     var narrow = false
     val side get() = if (wide) 48.dp else if (narrow) 12.dp else 20.dp
@@ -106,7 +104,7 @@ internal fun CardGrid(
                     Box(Modifier.weight(1f)) {
                         when {
                             tall -> TallCard(card, Modifier.fillMaxWidth(), actions)
-                            compact && columns == 1 -> ListCard(card.title, card.subtitle(), { Thumb(card, it, 13.dp) }, onLong = { actions.menu(card) }) { actions.open(card) }
+                            compact && columns == 1 -> ListCard(shownTitle(card), card.subtitle(), { Thumb(card, it, 13.dp) }, onLong = { actions.menu(card) }) { actions.open(card) }
                             else -> FeedCard(card, i, actions)
                         }
                     }
@@ -128,7 +126,7 @@ internal fun SearchPage(tube: YouTube, m: PageMetrics, actions: CardActions, onB
     val focusManager = LocalFocusManager.current
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
-    val more = remember(submitted, attempt) { MoreResults() }
+    val more = remember(submitted, attempt, Words.code) { MoreResults() }
 
     LaunchedEffect(again) { delay(if (again == 0) 350 else 0); runCatching { focus.requestFocus() } }
 
@@ -142,15 +140,15 @@ internal fun SearchPage(tube: YouTube, m: PageMetrics, actions: CardActions, onB
         keyboard?.hide()
     }
 
-    val suggestions by produceState(emptyList<String>(), query) {
+    val suggestions by produceState(emptyList<String>(), query, Words.code) {
         if (query.isBlank()) { value = emptyList(); return@produceState }
         delay(200)
         value = runCatching { tube.suggestions(query) }.getOrDefault(emptyList()).distinct()
     }
-    val results by produceState<Load>(Load.Loading, submitted, attempt) {
+    val results by produceState<Load>(Load.Loading, submitted, attempt, Words.code) {
         value = Load.Loading
         if (submitted.isBlank()) return@produceState
-        value = runCatching { tube.search(submitted) }.fold({ Load.Content(it) }, { Load.Failed })
+        value = runCatching { tube.search(submitted) }.fold({ Load.Content(it) }, { Load.Failed(failureText(it)) })
     }
 
     Column(Modifier.fillMaxSize().padding(top = m.top)) {
@@ -190,7 +188,7 @@ internal fun SearchPage(tube: YouTube, m: PageMetrics, actions: CardActions, onB
             }
         } else when (val r = results) {
             Load.Loading -> LoadingFeed(Modifier.padding(top = 8.dp))
-            Load.Failed -> Centered(inner) { Notice(tr("toob_search_failed"), tr("toob_feed_failed"), tr("toob_retry")) { attempt++ } }
+            is Load.Failed -> Centered(inner) { Notice(tr("toob_search_failed"), r.message, tr("toob_retry")) { attempt++ } }
             is Load.Content -> {
                 val flat = remember(r, more.items) { (r.rows.flatMap { it.items } + more.items).distinctBy { it.key } }
                 if (flat.isEmpty()) Centered(inner) { Notice(tr("toob_search_none_title"), tr("toob_search_none_body", submitted), null) }

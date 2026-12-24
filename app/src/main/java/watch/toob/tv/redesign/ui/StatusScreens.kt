@@ -2,6 +2,7 @@
 
 package watch.toob.tv.redesign.ui
 
+import watch.toob.common.R as CR
 import watch.toob.tv.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateFloatAsState
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -32,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,6 +42,14 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import watch.toob.tv.redesign.youtube.Connection
+
+@Composable
+internal fun loadErrorText(text: Int = R.string.toob_feed_failed): String {
+    val context = LocalContext.current
+    val connected = remember { Connection.isOnline(context) }
+    return stringResource(if (connected) text else R.string.toob_no_internet)
+}
 
 @Composable
 internal fun StatusScreen(
@@ -51,7 +62,8 @@ internal fun StatusScreen(
     onBack: (() -> Boolean)? = null,
     onEnter: () -> Unit = {},
 ) {
-    RegisterKeys(active, onBack) { k ->
+    if (button == null) NothingToFocus(active, onUp)
+    RegisterKeys(active, onBack, speak = { spokenText(title, subtitle, button) }) { k ->
         when {
             k == Key.DirectionUp -> onUp()
             k.isEnter() && button != null -> onEnter()
@@ -80,14 +92,15 @@ internal fun StatusScreen(
         }
         if (button != null) {
             Spacer(Modifier.height(22.dp))
-            FocusedButton(button, Modifier.staggerIn(300))
+            FocusedButton(button, Modifier.staggerIn(300), pulse = active, focused = active)
         }
     }
 }
 
 @Composable
-internal fun SignInPrompt(sectionTitle: String, active: Boolean, onUp: () -> Unit, onSignIn: () -> Unit) =
-    StatusScreen(
+internal fun SignInPrompt(sectionTitle: String, active: Boolean, onUp: () -> Unit, onSignIn: (() -> Unit)?) =
+    if (onSignIn == null) StatusScreen(sectionTitle, stringResource(CR.string.toob_child_mode_blocked), null, active, onUp)
+    else StatusScreen(
         title = stringResource(R.string.toob_signin_title),
         subtitle = stringResource(R.string.toob_signin_needed, sectionTitle),
         button = stringResource(R.string.toob_signin_button),
@@ -98,20 +111,21 @@ internal fun SignInPrompt(sectionTitle: String, active: Boolean, onUp: () -> Uni
     )
 
 @Composable
-internal fun FocusedButton(label: String, modifier: Modifier = Modifier, pulse: Boolean = true) {
+internal fun FocusedButton(label: String, modifier: Modifier = Modifier, pulse: Boolean = true, focused: Boolean = true) {
     val p = if (pulse) rememberPulseState(1400) else null
     Box(
         modifier
-            .graphicsLayer { val s = 1.04f + 0.02f * (p?.value ?: 0f); scaleX = s; scaleY = s }
-            .background(Color.White, RoundedCornerShape(50))
+            .graphicsLayer { val s = if (focused) 1.04f + 0.02f * (p?.value ?: 0f) else 1f; scaleX = s; scaleY = s }
+            .background(if (focused) Color.White else Color(0x2EFFFFFF), RoundedCornerShape(50))
             .padding(horizontal = 26.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(label, color = if (focused) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
 internal fun LoadingView(active: Boolean, onUp: () -> Unit, onBack: (() -> Boolean)? = null) {
-    RegisterKeys(active, onBack) { k ->
+    val loading = stringResource(R.string.toob_loading)
+    RegisterKeys(active, onBack, speak = { loading }) { k ->
         if (k == Key.DirectionUp) { onUp(); true } else false
     }
     Skeleton()

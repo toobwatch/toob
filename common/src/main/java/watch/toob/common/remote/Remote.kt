@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
@@ -32,6 +33,7 @@ object Remote {
     private const val PREFS = "toob_remote"
     private const val CRASH_FILE = "toob_crash.txt"
     private const val MAX_BODY = 512 * 1024
+    private const val UPDATE_RETRY_MINUTES = 15L
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "toob-remote").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
     private val main = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArraySet<Runnable>()
@@ -41,6 +43,10 @@ object Remote {
         runCatching {
             Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.toob.server") as String
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: SERVER
+    }
+
+    private val isTestDevice by lazy {
+        server == SERVER && (app.packageName.endsWith(".dev") || Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish")
     }
 
     @Volatile
@@ -135,10 +141,20 @@ object Remote {
         init(context)
         val hours = value("update_check_hours", "12").toLongOrNull()?.coerceIn(1, 168) ?: 12
         val now = System.currentTimeMillis()
-        val last = prefs.getLong("update_at", 0)
-        if (last in (now - TimeUnit.HOURS.toMillis(hours))..now) return false
-        prefs.edit().putLong("update_at", now).apply()
-        return true
+        if (prefs.getLong("update_at", 0) in (now - TimeUnit.HOURS.toMillis(hours))..now) return false
+        return prefs.getLong("update_try_at", 0) !in (now - TimeUnit.MINUTES.toMillis(UPDATE_RETRY_MINUTES))..now
+    }
+
+    @JvmStatic
+    fun markUpdateTried(context: Context) {
+        init(context)
+        prefs.edit().putLong("update_try_at", System.currentTimeMillis()).apply()
+    }
+
+    @JvmStatic
+    fun markUpdateChecked(context: Context) {
+        init(context)
+        prefs.edit().putLong("update_at", System.currentTimeMillis()).apply()
     }
 
     @JvmStatic
@@ -202,7 +218,7 @@ object Remote {
         val file = File(app.filesDir, CRASH_FILE)
         if (!file.exists()) return
         val lines = file.readText()
-        if (isCrashReportEnabled && isEnabled("crashes")) {
+        if (!isTestDevice && isCrashReportEnabled && isEnabled("crashes")) {
             val body = origin(lines.substringBefore('\n')).put("stack", lines.substringAfter('\n').take(6000))
             if (request("POST", "/v1/crash", body) == null) return
         }
@@ -210,7 +226,7 @@ object Remote {
     }
 
     private fun checkIn() {
-        if (!isStatsEnabled || !isEnabled("stats")) return
+        if (isTestDevice || !isStatsEnabled || !isEnabled("stats")) return
         val today = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis())
         val last = prefs.getLong("day", 0)
         if (last == today) return

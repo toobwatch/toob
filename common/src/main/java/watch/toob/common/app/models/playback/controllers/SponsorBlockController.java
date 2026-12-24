@@ -42,6 +42,7 @@ public class SponsorBlockController extends BasePlayerController {
     private boolean mSkipExclude;
     private Disposable mSegmentsAction;
     private Observable<List<SponsorSegment>> mCachedSegmentsAction;
+    private Set<String> mCachedCategories;
     private String mVideoId;
     private static SkipListener sSkipListener;
     private final Set<Long> mWatchedStarts = new HashSet<>();
@@ -210,9 +211,18 @@ public class SponsorBlockController extends BasePlayerController {
             return;
         }
 
-        if (!Helpers.equals(mVideoId, item.videoId) || mCachedSegmentsAction == null) {
-            mCachedSegmentsAction = mMediaItemService.getSponsorSegmentsObserve(item.videoId, getSponsorBlockData().getEnabledCategories())
+        Set<String> categories = getSponsorBlockData().getEnabledCategories();
+        boolean isSameVideo = Helpers.equals(mVideoId, item.videoId);
+
+        if (!isSameVideo || mCachedSegmentsAction == null || !categories.equals(mCachedCategories)) {
+            if (isSameVideo && getPlayer() != null) {
+                mActiveSegments = mOriginalSegments = null;
+                getPlayer().setSeekBarSegments(null);
+            }
+
+            mCachedSegmentsAction = mMediaItemService.getSponsorSegmentsObserve(item.videoId, categories)
                     .cache();
+            mCachedCategories = categories;
             mVideoId = item.videoId;
         }
 

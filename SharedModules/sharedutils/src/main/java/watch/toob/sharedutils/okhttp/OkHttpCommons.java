@@ -4,7 +4,6 @@ import android.os.Build.VERSION;
 import watch.toob.sharedutils.BuildConfig;
 import watch.toob.sharedutils.helpers.Helpers;
 import watch.toob.sharedutils.mylogger.Log;
-import watch.toob.sharedutils.okhttp.interceptors.RateLimitInterceptor;
 import watch.toob.sharedutils.okhttp.interceptors.UnzippingInterceptor;
 import watch.toob.sharedutils.prefs.GlobalPreferences;
 import com.localebro.okhttpprofiler.OkHttpProfilerInterceptor;
@@ -31,7 +30,6 @@ import java.net.InetSocketAddress;
 import java.net.PasswordAuthentication;
 import java.net.Proxy;
 import java.security.KeyStore;
-import java.security.cert.CertificateException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -167,44 +165,6 @@ final class OkHttpCommons {
         return builder;
     }
 
-    @SuppressWarnings("deprecation")
-    private static void configureToIgnoreCertificate(OkHttpClient.Builder builder) {
-        if (VERSION.SDK_INT > 24) {
-            return;
-        }
-
-        Log.w(TAG, "Ignore Ssl Certificate");
-        try {
-
-            final TrustManager[] trustAllCerts = new TrustManager[] {
-                    new X509TrustManager() {
-                        @Override
-                        public void checkClientTrusted(java.security.cert.X509Certificate[] chain, String authType)
-                                throws CertificateException {
-                        }
-
-                        @Override
-                        public void checkServerTrusted(java.security.cert.X509Certificate[] chain, String authType)
-                                throws CertificateException {
-                        }
-
-                        @Override
-                        public java.security.cert.X509Certificate[] getAcceptedIssuers() {
-                            return new java.security.cert.X509Certificate[]{};
-                        }
-                    }
-            };
-
-            final SSLContext sslContext = SSLContext.getInstance("TLSv1.2");
-            sslContext.init(null, trustAllCerts, new java.security.SecureRandom());
-            final SSLSocketFactory sslSocketFactory = new Tls12SocketFactory(sslContext.getSocketFactory());
-
-            builder.sslSocketFactory(sslSocketFactory);
-        } catch (Exception e) {
-            Log.w(TAG, "Exception while configuring IgnoreSslCertificate: " + e, e);
-        }
-    }
-
     private static void fixStreamResetError(Builder okBuilder) {
         okBuilder.protocols(Collections.singletonList(Protocol.HTTP_1_1));
     }
@@ -226,7 +186,7 @@ final class OkHttpCommons {
         setupProxy(okBuilder);
         setupConnectionFix(okBuilder);
         setupConnectionParams(okBuilder);
-        configureToIgnoreCertificate(okBuilder);
+        TrustedRoots.apply(okBuilder);
         fixStreamResetError(okBuilder);
         enableDecompression(okBuilder);
 
@@ -241,10 +201,6 @@ final class OkHttpCommons {
 
     private static void enableDecompression(OkHttpClient.Builder builder) {
         builder.addInterceptor(new UnzippingInterceptor());
-    }
-
-    private static void enableRateLimiter(OkHttpClient.Builder builder) {
-        builder.addInterceptor(new RateLimitInterceptor());
     }
 
     private static void debugSetup(OkHttpClient.Builder okBuilder) {
@@ -282,10 +238,6 @@ final class OkHttpCommons {
 
     private static void forceGoogleDns(OkHttpClient.Builder okBuilder) {
         okBuilder.dns(PublicDnsResolver.google());
-    }
-
-    private static OkHttpClient wrapDnsOverHttps(OkHttpClient client) {
-        return client.newBuilder().dns(DohProviders.buildGoogle(client)).build();
     }
 
     private static void setupProxy(OkHttpClient.Builder builder) {

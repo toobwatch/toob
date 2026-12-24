@@ -16,6 +16,7 @@ public class GeneralData implements ProfileChangeListener {
     public static final int SCREENSAVER_TIMEOUT_NEVER = 0;
     private static final int OLD_SCREENSAVER_TIMEOUT_MS = 60 * 1_000;
     private static final String GENERAL_DATA = "general_data";
+    private static final String GENERAL_PASSWORDS = "general_passwords";
     public static final int EXIT_NONE = 0;
     public static final int EXIT_DOUBLE_BACK = 1;
     public static final int EXIT_SINGLE_BACK = 2;
@@ -599,14 +600,17 @@ public class GeneralData implements ProfileChangeListener {
         mPlaylistOrder = Helpers.parseMap(split, 29, Helpers::parseStr, Helpers::parseInt);
         mPendingStreams = Helpers.parseList(split, 30, Video::fromString);
         mIsGlobalClockEnabled = Helpers.parseBoolean(split, 31, true);
-        mSettingsPassword = Helpers.parseStr(split, 33);
+        String[] passwords = Helpers.splitData(mPrefs.getProfileSecret(GENERAL_PASSWORDS));
+        String oldSettingsPassword = Helpers.parseStr(split, 33);
+        String oldMasterPassword = Helpers.parseStr(split, 41);
+        mSettingsPassword = oldSettingsPassword != null ? oldSettingsPassword : Helpers.parseStr(passwords, 1);
         mIsChildModeEnabled = Helpers.parseBoolean(split, 34, false);
         mIsHistoryEnabled = Helpers.parseBoolean(split, 35, true);
         mScreensaverTimeoutMs = Helpers.parseInt(split, 36, SCREENSAVER_TIMEOUT_NEVER);
         mIsAltAppIconEnabled = Helpers.parseBoolean(split, 38, false);
         mVersionCode = Helpers.parseInt(split, 39, -1);
         mIsSelectChannelSectionEnabled = Helpers.parseBoolean(split, 40, true);
-        mMasterPassword = Helpers.parseStr(split, 41);
+        mMasterPassword = oldMasterPassword != null ? oldMasterPassword : Helpers.parseStr(passwords, 2);
         mIsOldUpdateNotificationsEnabled = Helpers.parseBoolean(split, 43, false);
         mScreensaverDimmingPercents = Helpers.parseInt(split, 44, 80);
         mNextPreviousAction = Helpers.parseInt(split, 45, ACTION_UNDEFINED);
@@ -633,6 +637,10 @@ public class GeneralData implements ProfileChangeListener {
         if (!isScreensaverOptIn && mScreensaverTimeoutMs == OLD_SCREENSAVER_TIMEOUT_MS) {
             mScreensaverTimeoutMs = SCREENSAVER_TIMEOUT_NEVER;
         }
+
+        if (oldSettingsPassword != null || oldMasterPassword != null) {
+            persistStateInt();
+        }
     }
 
     public void persistNow() {
@@ -640,17 +648,18 @@ public class GeneralData implements ProfileChangeListener {
     }
 
     private void persistState() {
-        Utils.postDelayed(mPersistStateInt, 1_000);
+        Utils.postDelayed(mPersistStateInt, 300);
     }
 
     private void persistStateInt() {
+        mPrefs.setProfileSecret(GENERAL_PASSWORDS, Helpers.mergeData(1, mSettingsPassword, mMasterPassword));
         mPrefs.setProfileData(GENERAL_DATA, Helpers.mergeData(mBackupZipName, null, null, mAppExitShortcut, mIsReturnToLauncherEnabled,
                 mBackgroundShortcut, mOldPinnedItems, mIsHideShortsFromSubscriptionsEnabled,
                 mFastForwardRewindAction, null, mIsProxyEnabled, mIsBridgeCheckEnabled, mIsOkButtonLongPressDisabled, mLastPlaylistId,
                 null, mIsHideUpcomingEnabled, mPageUpDownAction, null, mChannelUpDownAction, null, null, null, null, null,
                 mIsHideShortsFromHomeEnabled, mIsHideShortsFromHistoryEnabled, mIsScreensaverDisabled, mIsVPNEnabled, mLastPlaylistTitle,
-                mPlaylistOrder, mPendingStreams, mIsGlobalClockEnabled, null, mSettingsPassword, mIsChildModeEnabled, mIsHistoryEnabled,
-                mScreensaverTimeoutMs, null, mIsAltAppIconEnabled, mVersionCode, mIsSelectChannelSectionEnabled, mMasterPassword,
+                mPlaylistOrder, mPendingStreams, mIsGlobalClockEnabled, null, null, mIsChildModeEnabled, mIsHistoryEnabled,
+                mScreensaverTimeoutMs, null, mIsAltAppIconEnabled, mVersionCode, mIsSelectChannelSectionEnabled, null,
                 null, mIsOldUpdateNotificationsEnabled, mScreensaverDimmingPercents, mNextPreviousAction, mIsRemapPlayToOKEnabled,
                 mHistoryState, mIsRememberSubscriptionsPositionEnabled, null, mIsRemapNumbersToSpeedEnabled, mDpadUpDownAction,
                 null, null, mIsRemapDpadLeftToVolumeEnabled, null,

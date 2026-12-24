@@ -9,6 +9,7 @@ public interface AppDialogView {
     void finish();
     void goBack();
     void clearBackstack();
+    void refresh();
     boolean canGoBack();
     boolean isShown();
     boolean isTransparent();

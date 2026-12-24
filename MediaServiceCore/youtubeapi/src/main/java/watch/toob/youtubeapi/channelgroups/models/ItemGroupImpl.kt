@@ -6,6 +6,7 @@ import watch.toob.mediaserviceinterfaces.data.MediaItem
 import watch.toob.sharedutils.helpers.Helpers
 import watch.toob.youtubeapi.channelgroups.ChannelGroupServiceImpl
 import watch.toob.googlecommon.common.helpers.ServiceHelper
+import java.util.concurrent.CopyOnWriteArrayList
 
 private const val ITEM_DELIM = "&sgi;"
 private const val LIST_DELIM = "&sga;"
@@ -44,8 +45,10 @@ internal data class ItemGroupImpl(
     }
 
     override fun add(item: Item) {
-        items.remove(item)
-        items.add(0, item)
+        synchronized(items) {
+            items.remove(item)
+            items.add(0, item)
+        }
         onChange.invoke(this)
     }
 
@@ -97,7 +100,8 @@ internal data class ItemGroupImpl(
             val id = Helpers.parseStr(split, 0) ?: return null
             val title = Helpers.parseStr(split, 1) ?: return null
             val groupIconUrl = Helpers.parseStr(split, 2)
-            val items: MutableList<Item> = Helpers.parseList(split, 3, LIST_DELIM, ItemImpl::fromString)
+            val parsed: List<Item> = Helpers.parseList(split, 3, LIST_DELIM, ItemImpl::fromString)
+            val items: MutableList<Item> = CopyOnWriteArrayList(parsed)
             val badge = Helpers.parseStr(split, 4)
 
             return ItemGroupImpl(id, title, groupIconUrl, items, badge)

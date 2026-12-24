@@ -22,6 +22,10 @@ public class RemoteControlData extends DataChangeBase {
     private boolean mIsConnectedBefore;
     private boolean mIsDialEnabled;
     private String mDialUdn;
+    private boolean mIsConnected;
+    private boolean mIsPaused;
+    private boolean mIsLinkAutomatic;
+    private boolean mIsLinkTrial;
 
     private RemoteControlData(Context context) {
         mContext = context;
@@ -39,7 +43,33 @@ public class RemoteControlData extends DataChangeBase {
 
     public void enableDeviceLink(boolean select) {
         mIsDeviceLinkEnabled = select;
+        mIsLinkAutomatic = false;
+        mIsLinkTrial = false;
+        mIsConnected = mIsConnected && isRemoteListeningEnabled();
         persistState();
+    }
+
+    public void startTrial() {
+        if (!mIsDeviceLinkEnabled) {
+            mIsDeviceLinkEnabled = true;
+            mIsLinkAutomatic = true;
+        }
+
+        if (mIsLinkAutomatic && !mIsLinkTrial) {
+            mIsLinkTrial = true;
+            persistState();
+        }
+    }
+
+    public void endTrial() {
+        if (mIsLinkTrial) {
+            mIsLinkTrial = false;
+            persistState();
+        }
+    }
+
+    public boolean isTrial() {
+        return mIsLinkTrial;
     }
 
     public boolean isDeviceLinkEnabled() {
@@ -92,7 +122,7 @@ public class RemoteControlData extends DataChangeBase {
     }
 
     public boolean isRemoteListeningEnabled() {
-        return mIsDeviceLinkEnabled || mIsDialEnabled;
+        return !mIsPaused && (mIsDeviceLinkEnabled || mIsDialEnabled);
     }
 
     public String getDialUdn() {
@@ -106,6 +136,26 @@ public class RemoteControlData extends DataChangeBase {
     public void setConnectedBefore(boolean connected) {
         mIsConnectedBefore = connected;
         persistState();
+    }
+
+    public void setConnected(boolean connected) {
+        if (mIsConnected == connected) {
+            return;
+        }
+
+        mIsConnected = connected;
+        onDataChange();
+    }
+
+    public boolean isConnected() {
+        return mIsConnected;
+    }
+
+    public void restartListening() {
+        mIsPaused = true;
+        onDataChange();
+        mIsPaused = false;
+        onDataChange();
     }
 
     public boolean isConnectedBefore() {
@@ -125,12 +175,15 @@ public class RemoteControlData extends DataChangeBase {
         mIsConnectedBefore = Helpers.parseBoolean(split, 7, false);
         mIsDialEnabled = Helpers.parseBoolean(split, 8, false);
         mDialUdn = Helpers.parseStr(split, 9);
+        mIsLinkAutomatic = Helpers.parseBoolean(split, 10, false);
+        mIsLinkTrial = Helpers.parseBoolean(split, 11, false);
     }
 
     private void persistState() {
         mAppPrefs.setData(DEVICE_LINK_DATA, Helpers.mergeData(
                 null, null, mIsDeviceLinkEnabled, mIsFinishOnDisconnectEnabled, mIsConnectMessagesEnabled,
-                mIsRemoteHistoryDisabled, mLastVideo, mIsConnectedBefore, mIsDialEnabled, mDialUdn
+                mIsRemoteHistoryDisabled, mLastVideo, mIsConnectedBefore, mIsDialEnabled, mDialUdn,
+                mIsLinkAutomatic, mIsLinkTrial
         ));
 
         onDataChange();

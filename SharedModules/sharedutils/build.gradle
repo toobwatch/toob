@@ -50,7 +50,6 @@ dependencies {
     implementation 'androidx.preference:preference:' + preferenceXVersion
 
     implementation 'com.squareup.okhttp3:okhttp:' + okhttpVersion
-    implementation 'com.squareup.okhttp3:okhttp-dnsoverhttps:' + okhttpVersion
     implementation 'com.squareup.okhttp3:logging-interceptor:' + okhttpVersion
     implementation 'com.squareup.okhttp3:okhttp-brotli:' + okhttpBrotliVersion
     implementation('com.localebro:okhttpprofiler:' + okhttpProfilerVersion) {
@@ -65,9 +64,6 @@ dependencies {
 
     implementation 'io.reactivex.rxjava2:rxandroid:' + rxAndroidVersion
     implementation 'io.reactivex.rxjava2:rxjava:' + rxJavaVersion
-    implementation 'com.jakewharton:disklrucache:' + diskLruCacheVersion
-
-    implementation 'info.guardianproject.netcipher:netcipher:' + netcipherVersion
 
     implementation 'androidx.core:core-ktx:' + kotlinCoreXVersion
     implementation 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:' + kotlinVersion

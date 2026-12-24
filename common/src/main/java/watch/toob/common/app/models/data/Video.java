@@ -29,13 +29,14 @@ import watch.toob.googlecommon.common.helpers.YouTubeHelper;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public final class Video {
     public static final String PLAYLIST_LIKED_MUSIC = "LM";
     public static final String TERTIARY_TEXT_DELIM = "•";
+    public static final Pattern INFO_DELIM = Pattern.compile("[\\s\u00A0\u2000-\u200B\u202F]*•[\\s\u00A0\u2000-\u200B\u202F]*|[\\s\u00A0\u2000-\u200B\u202F]+·[\\s\u00A0\u2000-\u200B\u202F]+|[\\s\u00A0\u2000-\u200B\u202F]{2,}");
     public static final long MAX_LIVE_DURATION_MS = 24 * 60 * 60 * 1_000;
     public static final float MIN_WATCHED_PERCENT = 10;
-    private static final int MAX_AUTHOR_LENGTH_CHARS = 20;
     private static final String THUMBNAIL_URL = "https://i.ytimg.com/vi/%s/hq720.jpg";
     public int id;
     public String title;
@@ -43,6 +44,7 @@ public final class Video {
     public CharSequence secondTitle;
     private String metadataTitle;
     private CharSequence metadataSecondTitle;
+    private String metadataInfo;
     public String description;
     public String category;
     public int itemType = -1;
@@ -283,6 +285,10 @@ public final class Video {
         return metadataSecondTitle != null && !isUpcoming ? metadataSecondTitle : secondTitle;
     }
 
+    public String getMetadataInfo() {
+        return metadataInfo;
+    }
+
     public String getPlaylistId() {
         return isRemote && remotePlaylistId != null ? remotePlaylistId : playlistId;
     }
@@ -298,7 +304,38 @@ public final class Video {
 
         String mainTitle = metadataTitle != null ? metadataTitle : title;
         CharSequence subtitle = metadataSecondTitle != null ? metadataSecondTitle : secondTitle;
-        return hasVideo() ? extractAuthor(subtitle) : extractAuthor(YouTubeHelper.createInfo(mainTitle, subtitle));
+
+        if (hasVideo()) {
+            return isAuthorInside(subtitle) ? extractAuthor(subtitle) : null;
+        }
+
+        return isChannel() && mainTitle != null ? mainTitle : extractAuthor(YouTubeHelper.createInfo(mainTitle, subtitle));
+    }
+
+    private boolean isAuthorInside(CharSequence subtitle) {
+        String text = Helpers.toString(subtitle);
+
+        if (text == null) {
+            return false;
+        }
+
+        String[] split = INFO_DELIM.split(text.trim());
+
+        if (split.length < 2 || split[0].isEmpty() || Character.isDigit(split[0].charAt(0))) {
+            return false;
+        }
+
+        return split.length > 2 || !hasDigits(split[0]);
+    }
+
+    private static boolean hasDigits(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isDigit(text.charAt(i))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public VideoGroup getGroup() {
@@ -322,12 +359,12 @@ public final class Video {
 
         if (secondTitle != null) {
             secondTitle = secondTitle.replace(TERTIARY_TEXT_DELIM + " LIVE", "");
-            String[] split = secondTitle.split(TERTIARY_TEXT_DELIM);
+            String[] split = INFO_DELIM.split(secondTitle.trim());
 
             if (split.length <= 1) {
-                result = secondTitle;
+                result = split.length == 1 ? split[0] : secondTitle;
             } else {
-                result = split.length < 4 ? split[0] : split[1];
+                result = split.length < 4 || (!split[1].isEmpty() && Character.isDigit(split[1].charAt(0))) ? split[0] : split[1];
             }
         }
 
@@ -622,6 +659,10 @@ public final class Video {
         return isShorts && (belongsToShorts() || belongsToHome());
     }
 
+    public boolean belongsToShortsRow() {
+        return getGroup() != null && getGroup().isShortsRow;
+    }
+
     public boolean belongsToSearch() {
         return belongsToGroup(MediaGroup.TYPE_SEARCH);
     }
@@ -689,6 +730,8 @@ public final class Video {
             metadataTitle = metadata.getTitle();
         }
         metadataSecondTitle = metadata.getSecondTitle();
+        metadataInfo = Helpers.toString(YouTubeHelper.createInfo(metadata.getAuthor(), metadata.getViewCount(),
+                metadata.getPublishedAge() != null ? metadata.getPublishedAge() : metadata.getPublishedDate()));
 
         if (metadata.getDescription() != null) {
             description = metadata.getDescription();
@@ -758,6 +801,7 @@ public final class Video {
         video.metadataTitle = metadataTitle;
         video.secondTitle = secondTitle;
         video.metadataSecondTitle = metadataSecondTitle;
+        video.metadataInfo = metadataInfo;
         video.percentWatched = percentWatched;
         video.cardImageUrl = cardImageUrl;
         video.fromQueue = fromQueue;

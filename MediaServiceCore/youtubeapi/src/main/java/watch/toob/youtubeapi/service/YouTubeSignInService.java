@@ -20,7 +20,7 @@ import java.util.Map;
 public class YouTubeSignInService implements SignInService {
     private static final String TAG = YouTubeSignInService.class.getSimpleName();
     private static final long TOKEN_REFRESH_PERIOD_MS = 60 * 60 * 1_000;
-    private static YouTubeSignInService sInstance;
+    private static volatile YouTubeSignInService sInstance;
     private final YouTubeAccountManager mAccountManager;
     private String mCachedAuthorizationHeader;
     private long mCacheUpdateTime;
@@ -28,8 +28,16 @@ public class YouTubeSignInService implements SignInService {
     private YouTubeSignInService() {
         mAccountManager = YouTubeAccountManager.instance(this);
 
-        GlobalPreferences.setOnInit(() -> {
+        boolean isInitialized = GlobalPreferences.isInitialized();
+
+        if (isInitialized) {
             mAccountManager.init();
+        }
+
+        GlobalPreferences.setOnInit(() -> {
+            if (!isInitialized) {
+                mAccountManager.init();
+            }
             try {
                 updateAuthHeadersIfNeeded();
             } catch (Exception e) {
@@ -40,7 +48,11 @@ public class YouTubeSignInService implements SignInService {
 
     public static YouTubeSignInService instance() {
         if (sInstance == null) {
-            sInstance = new YouTubeSignInService();
+            synchronized (YouTubeSignInService.class) {
+                if (sInstance == null) {
+                    sInstance = new YouTubeSignInService();
+                }
+            }
         }
 
         return sInstance;

@@ -12,6 +12,7 @@ import watch.toob.common.R;
 import watch.toob.common.app.models.data.BrowseSection;
 import watch.toob.common.app.models.data.SimpleMediaItem;
 import watch.toob.common.app.models.data.Video;
+import watch.toob.common.app.models.local.LocalNotices;
 import watch.toob.common.app.models.playback.ui.UiOptionItem;
 import watch.toob.common.app.presenters.AppDialogPresenter;
 import watch.toob.common.app.presenters.BrowsePresenter;
@@ -19,12 +20,16 @@ import watch.toob.common.app.presenters.base.BasePresenter;
 import watch.toob.common.app.presenters.dialogs.AccountSelectionPresenter;
 import watch.toob.common.app.presenters.dialogs.AppUpdatePresenter;
 import watch.toob.common.app.presenters.dialogs.menu.VideoMenuPresenter.VideoMenuCallback;
+import watch.toob.common.app.presenters.service.SidebarService;
+import watch.toob.common.misc.ChildMode;
 import watch.toob.common.misc.MediaServiceManager;
+import watch.toob.common.prefs.BlockedChannelData;
 import watch.toob.common.prefs.GeneralData;
 import watch.toob.common.prefs.MainUIData;
 import watch.toob.common.utils.AppDialogUtil;
 import watch.toob.common.utils.SimpleEditDialog;
 import watch.toob.youtubeapi.service.YouTubeMediaItemService;
+import watch.toob.youtubeapi.service.YouTubeServiceManager;
 import io.reactivex.Observable;
 
 import java.util.List;
@@ -53,11 +58,128 @@ public abstract class BaseMenuPresenter extends BasePresenter<Void> {
     protected abstract AppDialogPresenter getDialogPresenter();
     protected abstract VideoMenuCallback getCallback();
 
+    protected static String getKicker(Video video) {
+        String author = video != null && (video.author != null || video.hasVideo()) ? video.getAuthor() : null;
+
+        if (author == null || author.startsWith("@") || Helpers.equals(author, video.getTitle())) {
+            return "";
+        }
+
+        if (video.author == null) {
+            for (char symbol : author.toCharArray()) {
+                if (Character.isDigit(symbol)) {
+                    return "";
+                }
+            }
+        }
+
+        return author;
+    }
+
     public void closeDialog() {
         if (getDialogPresenter() != null) {
             getDialogPresenter().closeDialog();
         }
         MessageHelpers.cancelToasts();
+    }
+
+    protected void appendFavoriteButton() {
+        Video original = getVideo();
+
+        if (!mIsPinToSidebarEnabled || original == null || original.isChapter || ChildMode.isMenuItemBlocked(getContext(), MainUIData.MENU_ITEM_PIN_TO_SIDEBAR)) {
+            return;
+        }
+
+        SidebarService favorites = SidebarService.instance(getContext());
+
+        if (!original.hasVideo() && (original.hasPlaylist() || original.isPlaylistAsChannel())) {
+            String id = SidebarService.favoriteId(original);
+
+            if (id == null || id.startsWith("RD")) {
+                return;
+            }
+
+            appendFavoriteButton(original, favorites.isFavorite(original), R.string.toob_fav_pin_playlist, R.string.toob_fav_unpin_playlist,
+                    () -> toggleFavorite(original));
+            return;
+        }
+
+        if (!original.hasVideo() && !BlockedChannelData.isChannelId(original.channelId)) {
+            return;
+        }
+
+        Video channel = createFavoriteChannel(original.channelId, original.getAuthor(), original.hasVideo() ? null : original.cardImageUrl);
+        boolean isKnown = BlockedChannelData.isChannelId(original.channelId);
+        Video pinned = isKnown ? (favorites.isFavorite(channel) ? channel : null) : favorites.findFavoriteChannel(channel.title);
+
+        appendFavoriteButton(original, pinned != null, R.string.toob_fav_pin_channel, R.string.toob_fav_unpin_channel, () -> {
+            if (pinned != null || !original.hasVideo()) {
+                toggleFavorite(pinned != null ? pinned : channel);
+            } else {
+                loadFavoriteChannel(original, channel);
+            }
+        });
+    }
+
+    private void appendFavoriteButton(Video original, boolean isPinned, int pinResId, int unpinResId, Runnable onClick) {
+        getDialogPresenter().appendSingleButton(
+                UiOptionItem.from(getContext().getString(isPinned ? unpinResId : pinResId), optionItem -> {
+                    closeDialog();
+                    onClick.run();
+                }));
+    }
+
+    private void loadFavoriteChannel(Video original, Video channel) {
+        MessageHelpers.showMessage(getContext(), R.string.wait_data_loading);
+
+        mServiceManager.loadMetadata(original, metadata -> {
+            if (BlockedChannelData.isChannelId(metadata.getChannelId())) {
+                pinFavorite(createFavoriteChannel(metadata.getChannelId(), Helpers.firstNonNull(metadata.getAuthor(), channel.title), metadata.getAuthorImageUrl()));
+            } else {
+                pinKnownChannel(channel);
+            }
+        }, error -> pinKnownChannel(channel), null);
+    }
+
+    private void pinKnownChannel(Video channel) {
+        if (BlockedChannelData.isChannelId(channel.channelId) && channel.title != null) {
+            pinFavorite(channel);
+        } else {
+            MessageHelpers.showMessage(getContext(), R.string.msg_player_unknown_error);
+        }
+    }
+
+    private void toggleFavorite(Video item) {
+        SidebarService favorites = SidebarService.instance(getContext());
+
+        if (favorites.isFavorite(item)) {
+            favorites.removeFavorite(item);
+            LocalNotices.show(getContext(), R.string.toob_fav_unpinned, LocalNotices.Kind.UNPINNED);
+        } else {
+            pinFavorite(item);
+        }
+    }
+
+    private void pinFavorite(Video item) {
+        MessageHelpers.cancelToasts();
+        SidebarService favorites = SidebarService.instance(getContext());
+
+        if (favorites.isFavorite(item)) {
+            LocalNotices.show(getContext(), R.string.toob_fav_already, LocalNotices.Kind.PINNED);
+            return;
+        }
+
+        favorites.addFavorite(item);
+        LocalNotices.show(getContext(), R.string.toob_fav_pinned, LocalNotices.Kind.PINNED);
+    }
+
+    private static Video createFavoriteChannel(String channelId, String title, String imageUrl) {
+        Video channel = new Video();
+        channel.channelId = channelId;
+        channel.title = title;
+        channel.cardImageUrl = imageUrl;
+        channel.itemType = MediaItem.TYPE_CHANNEL;
+        return channel;
     }
 
     protected void appendTogglePinVideoToSidebarButton() {
@@ -195,6 +317,10 @@ public abstract class BaseMenuPresenter extends BasePresenter<Void> {
             return;
         }
 
+        if (!original.belongsToUserPlaylists() && !YouTubeServiceManager.instance().getSignInService().isSigned()) {
+            return;
+        }
+
         getDialogPresenter().appendSingleButton(
                 UiOptionItem.from(
                         getContext().getString(original.belongsToUserPlaylists()? R.string.remove_playlist : R.string.save_playlist),
@@ -250,6 +376,11 @@ public abstract class BaseMenuPresenter extends BasePresenter<Void> {
     }
 
     private void toggleSaveRemovePlaylist(Video video) {
+        if (!video.belongsToUserPlaylists()) {
+            savePlaylist(video);
+            return;
+        }
+
         mServiceManager.loadPlaylists(video, group -> {
             if (group.getMediaItems() == null)
                 return;
@@ -295,15 +426,21 @@ public abstract class BaseMenuPresenter extends BasePresenter<Void> {
 
     private void savePlaylist(Video video) {
         MediaItemService manager = YouTubeMediaItemService.instance();
+
+        if (video.playlistId == null && (video.mediaItem == null || video.mediaItem.getPlaylistId() == null)) {
+            MessageHelpers.showMessage(getContext(), R.string.toob_playlist_save_failed);
+            return;
+        }
+
         Observable<Void> action = video.mediaItem != null && video.mediaItem.getPlaylistId() != null ? manager.savePlaylistObserve(video.mediaItem) : manager.savePlaylistObserve(video.playlistId);
         RxHelper.execute(action,
-                (error) -> MessageHelpers.showMessage(getContext(), error.getLocalizedMessage()),
+                (error) -> MessageHelpers.showMessage(getContext(), R.string.toob_playlist_save_failed),
                 () -> MessageHelpers.showMessage(getContext(), getContext().getString(R.string.saved_to_playlists))
         );
     }
 
     private String getFirstPlaylistId(MediaGroup mediaGroup) {
-        if (mediaGroup != null && mediaGroup.getMediaItems() != null) {
+        if (mediaGroup != null && mediaGroup.getMediaItems() != null && !mediaGroup.getMediaItems().isEmpty()) {
             MediaItem first = mediaGroup.getMediaItems().get(0);
             return first.getPlaylistId();
         }
@@ -351,6 +488,12 @@ public abstract class BaseMenuPresenter extends BasePresenter<Void> {
 
     private void showCreatePlaylistDialog(Video video) {
         closeDialog();
+
+        if (!getSignInService().isSigned()) {
+            MessageHelpers.showMessage(getContext(), R.string.msg_signed_users_only);
+            return;
+        }
+
         SimpleEditDialog.show(
                 getContext(),
                 getContext().getString(R.string.create_playlist),
@@ -366,7 +509,7 @@ public abstract class BaseMenuPresenter extends BasePresenter<Void> {
                             manager.createPlaylistObserve(newValue, mediaItem);
                     RxHelper.execute(
                             action,
-                            (error) -> MessageHelpers.showMessage(getContext(), error.getLocalizedMessage()),
+                            (error) -> MessageHelpers.showMessage(getContext(), R.string.toob_playlist_create_failed),
                             () -> {
                                 if (!video.hasVideo()) {
                                     BrowsePresenter.instance(getContext()).refresh();

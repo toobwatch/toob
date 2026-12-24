@@ -32,6 +32,7 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -51,6 +53,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -64,8 +71,10 @@ internal class ShortsFeed(private val tube: YouTube, private val scope: Coroutin
     val details = mutableStateMapOf<String, VideoDetails>()
     val rating = mutableStateMapOf<String, Int>()
     val follows = mutableStateMapOf<String, Boolean>()
-    var failed by mutableStateOf(false)
+    var failed by mutableStateOf<String?>(null)
     var jump by mutableIntStateOf(0)
+    var edition by mutableIntStateOf(0)
+        private set
     private var next: String? = null
     private var loading = false
     private val asked = HashSet<String>()
@@ -104,25 +113,34 @@ internal class ShortsFeed(private val tube: YouTube, private val scope: Coroutin
                 val known = items.mapTo(HashSet()) { it.videoId }
                 items += page.items.filter { known.add(it.videoId) }
                 next = page.next
-                failed = false
-            }.onFailure { if (items.isEmpty()) failed = true }
+                failed = null
+            }.onFailure { if (items.isEmpty()) failed = failureText(it) }
             loading = false
         }
     }
 
     fun retry() {
-        failed = false
+        failed = null
         more()
     }
 
     fun describe(videoId: String) {
         if (!asked.add(videoId)) return
+        val from = edition
         scope.launch {
             runCatching { tube.details(videoId) }.onSuccess { d ->
+                if (from != edition) return@launch
                 details[videoId] = d
                 d.channelId?.let { follows[it] = d.subscribed }
-            }.onFailure { asked -= videoId }
+            }.onFailure { if (from == edition) asked -= videoId }
         }
+    }
+
+    fun relabel() {
+        edition++
+        asked.clear()
+        details.clear()
+        if (failed != null) retry()
     }
 
     fun rate(videoId: String, like: Boolean) {
@@ -142,7 +160,7 @@ internal class ShortsFeed(private val tube: YouTube, private val scope: Coroutin
 
 @Composable
 internal fun ShortsPage(
-    feed: ShortsFeed, tube: YouTube, engine: VideoEngine, active: Boolean, m: PhoneMetrics,
+    feed: ShortsFeed, tube: YouTube, engine: VideoEngine, sleep: SleepTimer, active: Boolean, m: PhoneMetrics,
     onAsk: (Ask) -> Unit, onComments: (String, String?) -> Unit, onShare: (String) -> Unit, onChannel: (String) -> Unit, onSearch: () -> Unit,
 ) {
     LaunchedEffect(Unit) { feed.ensure() }
@@ -155,36 +173,52 @@ internal fun ShortsPage(
     var ready by remember { mutableStateOf(false) }
     val current = feed.items.getOrNull(pager.currentPage)
 
+    fun checkSleep() {
+        if (sleep.watch(engine.playing, false)) engine.pause()
+    }
+    DisposableEffect(engine, active) {
+        if (active) engine.onTick = { checkSleep() }
+        onDispose { engine.onTick = null }
+    }
+    LaunchedEffect(engine, active) {
+        while (active) {
+            checkSleep()
+            delay(250)
+        }
+    }
+
+    LaunchedEffect(current?.videoId, active, feed.edition) {
+        if (active && current != null) (0..2).forEach { k -> feed.items.getOrNull(pager.currentPage + k)?.let { feed.describe(it.videoId) } }
+    }
     LaunchedEffect(current?.videoId, active) {
         ready = false
         position = 0f
         paused = false
         engine.pause()
         if (!active || current == null) return@LaunchedEffect
-        feed.describe(current.videoId)
-        (1..2).forEach { k -> feed.items.getOrNull(pager.currentPage + k)?.let { feed.prefetch(it.videoId); feed.describe(it.videoId) } }
+        (1..2).forEach { k -> feed.items.getOrNull(pager.currentPage + k)?.let { feed.prefetch(it.videoId) } }
         val stream = feed.stream(current.videoId)
         val url = stream?.url ?: return@LaunchedEffect
         engine.load(url, current.title, current.channel, current.thumbnailUrl, 0L)
         engine.speed(1f)
-        engine.play()
+        if (!sleep.stopped) engine.play()
         while (true) {
             delay(200)
             if (engine.ready && !ready) ready = true
             val d = engine.durationMs
             if (d > 0) position = engine.positionMs / d.toFloat()
-            if (engine.ended) {
+            if (engine.ended && !sleep.stopped) {
                 engine.seek(0)
                 engine.play()
             }
         }
     }
-    LaunchedEffect(paused) { if (paused) engine.pause() else if (active && ready) engine.play() }
+    LaunchedEffect(paused) { if (paused) engine.pause() else if (active && ready && !sleep.stopped) engine.play() }
     LaunchedEffect(fast) { engine.speed(if (fast) 2f else 1f) }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
-            feed.failed -> Box(Modifier.fillMaxSize().padding(bottom = m.bottom), contentAlignment = Alignment.Center) { Notice(tr("toob_error_title"), tr("toob_feed_failed"), tr("toob_retry")) { feed.retry() } }
+            feed.failed != null -> Box(Modifier.fillMaxSize().padding(bottom = m.bottom), contentAlignment = Alignment.Center) { Notice(tr("toob_error_title"), feed.failed, tr("toob_retry")) { feed.retry() } }
             feed.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { val pulse = rememberPulseState(700); Box(Modifier.size(12.dp).graphicsLayer { alpha = .3f + .7f * pulse.value }.background(AppColors.Accent, CircleShape)) }
             else -> VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { feed.items.getOrNull(it)?.key ?: it }) { page ->
                 val card = feed.items[page]
@@ -197,7 +231,7 @@ internal fun ShortsPage(
                     scaleY = s
                     alpha = 1f - .45f * d
                 }) {
-                    RemoteImage(listOf(card.thumbnailUrl) + card.backdropUrls, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, placeholder = Color(0xFF101010), decodeWidth = 720, decodeHeight = 1280)
+                    CalmImage(card.calmId, listOf(card.thumbnailUrl) + card.backdropUrls, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, placeholder = Color(0xFF101010), decodeWidth = 720, decodeHeight = 1280)
                     if (here && active && ready) engine.Surface(Modifier.fillMaxSize())
                     ShortGestures(paused, fast, { paused = !paused }, {
                         if (!tube.isSignedIn) onAsk(Ask.LIKE) else if ((feed.rating[card.videoId] ?: 0) != 1) feed.rate(card.videoId, true)
@@ -217,6 +251,15 @@ internal fun ShortsPage(
             if (d > 0) engine.seek((d * f).toLong())
             position = f
         }
+        AnimatedVisibility(sleep.stopped, Modifier.fillMaxSize(), enter = fadeIn(tween(400)), exit = fadeOut(tween(250))) {
+            Box(Modifier.fillMaxSize().background(Color(0xD6000000)).press(1f) {}, contentAlignment = Alignment.Center) {
+                SleepNotice(Modifier) {
+                    sleep.resume()
+                    paused = false
+                    engine.play()
+                }
+            }
+        }
         AnimatedVisibility(fast, Modifier.align(Alignment.TopCenter).padding(top = m.top + 60.dp), enter = fadeIn() + scaleIn(spring(.6f, 400f), .7f), exit = fadeOut()) {
             Row(Modifier.background(Color(0x99000000), CircleShape).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Glyph(PhoneIcons.forward10, 16.dp)
@@ -231,14 +274,20 @@ private fun ShortGestures(paused: Boolean, fast: Boolean, onToggle: () -> Unit, 
     val scope = rememberCoroutineScope()
     val burst = remember { Animatable(0f) }
     val icon = remember { Animatable(0f) }
+    val wasFast = remember { booleanArrayOf(false) }
     Box(
         Modifier.fillMaxSize().pointerInput(Unit) {
             detectTapGestures(
-                onTap = { onToggle(); scope.launch { icon.snapTo(.6f); icon.animateTo(1f, spring(.55f, 380f)) } },
+                onTap = {
+                    if (!wasFast[0]) {
+                        onToggle()
+                        scope.launch { icon.snapTo(.6f); icon.animateTo(1f, spring(.55f, 380f)) }
+                    }
+                },
                 onDoubleTap = { onLike(); scope.launch { burst.snapTo(0f); burst.animateTo(1f, tween(900)) } },
                 onPress = {
-                    var held: Job? = null
-                    held = scope.launch { delay(380); onFast(true) }
+                    wasFast[0] = false
+                    val held: Job = scope.launch { delay(380); wasFast[0] = true; onFast(true) }
                     tryAwaitRelease()
                     held.cancel()
                     onFast(false)
@@ -269,12 +318,13 @@ private fun ShortInfo(
     onAsk: (Ask) -> Unit, onComments: (String, String?) -> Unit, onShare: (String) -> Unit, onChannel: (String) -> Unit,
 ) {
     val rated = feed.rating[card.videoId] ?: 0
+    val better = rememberBranding(card.calmId)?.title
     Box(Modifier.fillMaxSize().padding(bottom = m.bottom + 20.dp)) {
         Column(Modifier.align(Alignment.BottomEnd).width(84.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            SideButton(PhoneIcons.like, info?.likes?.takeIf { it.isNotBlank() }?.let(::compact) ?: tr("toob_like"), rated == 1) { if (!signedIn) onAsk(Ask.LIKE) else feed.rate(card.videoId, true) }
-            SideButton(PhoneIcons.dislike, tr("toob_dislike"), rated == -1) { if (!signedIn) onAsk(Ask.DISLIKE) else feed.rate(card.videoId, false) }
-            SideButton(PhoneIcons.comment, "", false) { onComments(card.videoId, info?.commentsToken) }
-            SideButton(PhoneIcons.share, tr("toob_more_share"), false) { onShare("https://youtube.com/shorts/${card.videoId}") }
+            SideButton(PhoneIcons.like, tr("toob_like"), info?.likes?.takeIf { it.isNotBlank() }?.let(::compact) ?: tr("toob_like"), rated == 1) { if (!signedIn) onAsk(Ask.LIKE) else feed.rate(card.videoId, true) }
+            SideButton(PhoneIcons.dislike, tr("toob_dislike"), tr("toob_dislike"), rated == -1) { if (!signedIn) onAsk(Ask.DISLIKE) else feed.rate(card.videoId, false) }
+            if (LocalFeatures.current.comments) SideButton(PhoneIcons.comment, tr("toob_comments_title"), "", false) { onComments(card.videoId, info?.commentsToken) }
+            SideButton(PhoneIcons.share, tr("toob_more_share"), tr("toob_more_share"), false) { onShare("https://youtube.com/shorts/${card.videoId}") }
             val spin = rememberInfiniteTransition(label = "disc").animateFloat(0f, 360f, infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Restart), label = "discR")
             Box(Modifier.size(42.dp).graphicsLayer { rotationZ = spin.value }.border(2.dp, Color.White, CircleShape).padding(2.dp)) { Avatar(info?.avatarUrl, info?.channel ?: "?", 38.dp) }
         }
@@ -293,19 +343,19 @@ private fun ShortInfo(
                     ) { Txt(tr(if (on) "toob_subscribed" else "toob_subscribe"), 13.5f, weight = 700, color = if (on) Color.White else Ink) }
                 }
             }
-            val title = info?.title ?: card.title
+            val title = better ?: info?.title ?: card.title
             if (title.isNotBlank()) Txt(title, 14.5f, Modifier.padding(top = 10.dp), weight = 500, lines = 2, line = 1.35f, shadow = true)
         }
     }
 }
 
 @Composable
-private fun SideButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+private fun SideButton(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, label: String, on: Boolean, onClick: () -> Unit) {
     val s = remember { Animatable(1f) }
     LaunchedEffect(on) { if (on) { s.snapTo(.3f); s.animateTo(1f, spring(.45f, 420f)) } }
     Column(Modifier.press(.88f, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(48.dp).background(if (on) Color.White else Color(0x8C282828), CircleShape), contentAlignment = Alignment.Center) {
-            Glyph(icon, 26.dp, if (on) Ink else Color.White, Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value })
+            Glyph(icon, 26.dp, if (on) Ink else Color.White, Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value }, label = name.takeIf { it != label })
         }
         if (label.isNotEmpty()) {
             Spacer(Modifier.height(5.dp))
@@ -317,7 +367,7 @@ private fun SideButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 internal fun compact(raw: String): String {
     val n = raw.filter { it.isDigit() }.toLongOrNull() ?: return raw
     if (raw.any { it.isLetter() }) return raw
-    fun one(v: Long, unit: String) = (if (v >= 100 || v % 10 == 0L) "${v / 10}" else "${v / 10},${v % 10}") + unit
+    fun one(v: Long, unit: String) = (if (v >= 100 || v % 10 == 0L) "${v / 10}" else "${v / 10}${Words.decimal}${v % 10}") + unit
     return when {
         n >= 1_000_000_000 -> one(n / 100_000_000, tr("toob_unit_billion"))
         n >= 1_000_000 -> one(n / 100_000, tr("toob_unit_million"))
@@ -329,11 +379,17 @@ internal fun compact(raw: String): String {
 @Composable
 private fun ScrubLine(value: Float, modifier: Modifier, onSeek: (Float) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
+    val seek by rememberUpdatedState(onSeek)
+    val positionLabel = tr("toob_player_position")
     Box(
-        modifier.fillMaxWidth().height(26.dp).pointerInput(Unit) {
+        modifier.fillMaxWidth().height(26.dp).semantics {
+            contentDescription = positionLabel
+            progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
+            setProgress { fraction -> seek(fraction.coerceIn(0f, 1f)); true }
+        }.pointerInput(Unit) {
             detectHorizontalDragGestures(
                 onDragStart = { dragging = (it.x / size.width).coerceIn(0f, 1f) },
-                onDragEnd = { dragging?.let(onSeek); dragging = null },
+                onDragEnd = { dragging?.let(seek); dragging = null },
                 onDragCancel = { dragging = null },
             ) { change, _ -> dragging = (change.position.x / size.width).coerceIn(0f, 1f) }
         },

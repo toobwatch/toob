@@ -2,6 +2,7 @@ package watch.toob.youtubeapi.actions;
 
 import watch.toob.youtubeapi.channelgroups.ChannelGroupServiceImpl;
 import watch.toob.youtubeapi.notifications.NotificationStorage;
+import watch.toob.youtubeapi.service.YouTubeSignInService;
 
 public class ActionsServiceWrapper extends ActionsService {
     private static ActionsServiceWrapper sInstance;
@@ -16,14 +17,18 @@ public class ActionsServiceWrapper extends ActionsService {
 
     @Override
     public void subscribe(String channelId, String params) {
-        super.subscribe(channelId, params);
+        if (YouTubeSignInService.instance().isSigned()) {
+            super.subscribe(channelId, params);
+        }
 
         ChannelGroupServiceImpl.subscribe(true, channelId, null, null);
     }
 
     @Override
     public void unsubscribe(String channelId) {
-        super.unsubscribe(channelId);
+        if (YouTubeSignInService.instance().isSigned()) {
+            super.unsubscribe(channelId);
+        }
 
         ChannelGroupServiceImpl.subscribe(false, channelId, null, null);
     }

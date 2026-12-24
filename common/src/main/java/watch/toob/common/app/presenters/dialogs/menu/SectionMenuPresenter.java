@@ -114,6 +114,7 @@ public class SectionMenuPresenter extends BaseMenuPresenter {
 
         if (!mDialogPresenter.isEmpty()) {
             String title = mSection != null ? mSection.getTitle() : null;
+            mDialogPresenter.setKicker("");
             mDialogPresenter.showDialog(title, this::disposeActions);
         }
     }
@@ -141,6 +142,7 @@ public class SectionMenuPresenter extends BaseMenuPresenter {
 
         if (!mDialogPresenter.isEmpty()) {
             String title = mSection != null ? mSection.getTitle() : null;
+            mDialogPresenter.setKicker("");
             mDialogPresenter.showDialog(title, this::disposeActions);
         }
     }

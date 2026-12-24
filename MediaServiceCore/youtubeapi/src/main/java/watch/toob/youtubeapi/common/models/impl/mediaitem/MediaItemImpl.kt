@@ -23,6 +23,7 @@ internal class WrapperMediaItem(private val itemWrapper: ItemWrapper): BaseMedia
     }
     override val subTitle by lazy { itemWrapper.getSubTitle() }
     override val userName by lazy { itemWrapper.getUserName() }
+    override val ownerName by lazy { itemWrapper.getOwnerName() }
     override val publishedTime by lazy { itemWrapper.getPublishedTime() }
     override val viewCountText by lazy { itemWrapper.getViewCountText() }
     override val upcomingEventText by lazy { itemWrapper.getUpcomingEventText() }
@@ -63,6 +64,7 @@ internal class NextMediaItem(private val nextVideoItem: NextVideoItem): BaseMedi
     override val channelIdItem: String? = null
     override val titleItem by lazy { nextVideoItem.getTitle() }
     override val secondTitleItem by lazy { YouTubeHelper.createInfo(nextVideoItem.getAuthor()) }
+    override val ownerName by lazy { nextVideoItem.getAuthor() }
     override val cardThumbImageUrl by lazy { nextVideoItem.getThumbnails()?.getOptimalResThumbnailUrl() }
     override val backgroundThumbImageUrl by lazy { nextVideoItem.getThumbnails()?.getHighResThumbnailUrl() }
     override val playlistIdItem by lazy { nextVideoItem.getPlaylistId() }
@@ -103,6 +105,7 @@ internal class ShortsMediaItem(private val reel: ReelWatchEndpoint?, private val
     override val backgroundThumbImageUrl by lazy { getThumbnails()?.getHighResThumbnailUrl() }
     override val titleItem by lazy { reelDetails.getTitle() }
     override val secondTitleItem by lazy { reelDetails.getSubtitle() }
+    override val ownerName by lazy { reelDetails.getChannelName() }
     override val channelIdItem by lazy { reelDetails.getBrowseId() }
     override val isShortsItem by lazy { true }
     override val feedbackTokenItem by lazy { reelDetails.getFeedbackTokens()?.getOrNull(0) }

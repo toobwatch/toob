@@ -5,6 +5,7 @@ import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import watch.toob.tv.redesign.dialog.CommentCard
 import watch.toob.youtubeapi.service.YouTubeServiceManager
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -48,6 +49,9 @@ internal class PhoneData {
     suspend fun watchLater(videoId: String) {
         first(services.mediaItemService.addToPlaylistObserve("WL", videoId).map { MediaGroupMarker })
     }
+
+    suspend fun firstComment(key: String): CommentCard? =
+        first(services.commentsService.getCommentsObserve(key))?.comments.orEmpty().firstOrNull { it != null && !it.message.isNullOrBlank() }?.let { CommentCard.from(it) }
 
     private object MediaGroupMarker
 

@@ -48,7 +48,6 @@ dependencies {
 
     implementation 'androidx.leanback:leanback:' + leanbackXVersion
     implementation 'androidx.tvprovider:tvprovider:' + leanbackXVersion
-    implementation 'androidx.recommendation:recommendation:' + leanbackXVersion
     implementation 'com.github.bumptech.glide:glide:' + glideVersion
 
     implementation 'io.reactivex.rxjava2:rxandroid:' + rxAndroidVersion

@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import watch.toob.common.app.presenters.SplashPresenter;
 import watch.toob.common.app.views.SplashView;
+import watch.toob.common.misc.DeviceKind;
 import watch.toob.common.misc.MotherActivity;
 
 public class SplashActivity extends MotherActivity implements SplashView {
@@ -36,6 +37,20 @@ public class SplashActivity extends MotherActivity implements SplashView {
     protected void onDestroy() {
         super.onDestroy();
         mPresenter.onViewDestroyed();
+    }
+
+    @Override
+    protected void initTheme() {
+        if (!DeviceKind.isTouch(this)) {
+            super.initTheme();
+        }
+    }
+
+    @Override
+    protected void applyFullscreenModeIfNeeded() {
+        if (!DeviceKind.isTouch(this)) {
+            super.applyFullscreenModeIfNeeded();
+        }
     }
 
     @Override

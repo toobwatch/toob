@@ -32,7 +32,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +59,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -108,16 +114,23 @@ internal fun Sheet(open: Boolean, wide: Boolean, foot: Dp, tall: Boolean = true,
 
 internal class AppInfo(val version: String, val openUrl: (String) -> Unit)
 
+internal enum class SettingsPage { MAIN, SPONSOR, LANGUAGE }
+
 @Composable
-internal fun SettingsSheet(open: Boolean, tube: YouTube, store: Store, info: AppInfo, wide: Boolean, foot: Dp, onSignOut: () -> Unit, onSignIn: () -> Unit, onSupport: () -> Unit, onLicenses: () -> Unit, onClose: () -> Unit) {
+internal fun SettingsSheet(open: Boolean, tube: YouTube, store: Store, language: LanguageChoice, info: AppInfo, wide: Boolean, foot: Dp, onSignOut: () -> Unit, onSignIn: () -> Unit, onSupport: () -> Unit, onLicenses: () -> Unit, page: SettingsPage, onPage: (SettingsPage) -> Unit, onClose: () -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(open) { if (open) onPage(SettingsPage.MAIN) }
+    val features = LocalFeatures.current
+    val dearrow = LocalDeArrow.current
     fun flip(key: String) {
         store.put(key, if (store.get(key) == "off") null else "off")
         tick++
     }
     Sheet(open, wide, foot, onClose = onClose) {
         key(tick, open) {}
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 26.dp)) {
+        if (page == SettingsPage.SPONSOR) SponsorPage(store, tick, ::flip) { onPage(SettingsPage.MAIN) }
+        else if (page == SettingsPage.LANGUAGE) LanguagePage(language) { onPage(SettingsPage.MAIN) }
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 26.dp)) {
             item {
                 Column(Modifier.padding(bottom = 14.dp)) {
                     Txt(tr("toob_settings_kicker", "TOOB").uppercase(), 11f, color = Faint, weight = 800, spacing = .18f)
@@ -127,19 +140,27 @@ internal fun SettingsSheet(open: Boolean, tube: YouTube, store: Store, info: App
             }
             item { SettingRow(PhoneIcons.user, Color(0xFF4F8DFF), tr(if (tube.isSignedIn) "toob_sign_out" else "toob_signin_button"), 0) { onClose(); if (tube.isSignedIn) onSignOut() else onSignIn() } }
             item {
+                val name = Words.names.getValue(language.code)
+                SettingRow(PhoneIcons.globe, Color(0xFFA78BFA), tr("toob_language"), 1, sub = if (language.chosen == null) "${tr("toob_quality_auto")} · $name" else name) { onPage(SettingsPage.LANGUAGE) }
+            }
+            item {
                 val height = remember(tick) { store.get("quality")?.toIntOrNull() ?: 0 }
-                SettingRow(PhoneIcons.play, Color(0xFFFF6B6B), tr("toob_btn_quality"), 1, value = if (height == 0) tr("toob_quality_auto") else "${height}p") {
+                SettingRow(PhoneIcons.play, Color(0xFFFF6B6B), tr("toob_btn_quality"), 2, value = if (height == 0) tr("toob_quality_auto") else "${height}p") {
                     val steps = listOf(0, 1080, 720, 480, 360)
                     store.put("quality", steps[(steps.indexOf(height) + 1) % steps.size].toString())
                     tick++
                 }
             }
-            item { val on = remember(tick) { store.get("sponsor") != "off" }; SettingRow(PhoneIcons.shield, Color(0xFF34D399), "SponsorBlock", 2, checked = on) { flip("sponsor") } }
-            item { val on = remember(tick) { store.get("autoplay") != "off" }; SettingRow(PhoneIcons.next, Color(0xFF2DD4BF), tr("toob_next_up"), 3, checked = on) { flip("autoplay") } }
-            item { val on = remember(tick) { store.get("stats") != "off" }; SettingRow(PhoneIcons.clock, Color(0xFFF08A4B), tr("toob_send_stats"), 4, checked = on) { flip("stats") } }
-            item { SettingRow(PhoneIcons.comment, Color(0xFF4AA8FF), tr("toob_feedback"), 5) { info.openUrl("https://toob.watch/feedback?v=${info.version}&d=ios") } }
-            item { SettingRow(PhoneIcons.info, Color(0xFF9AA0A6), tr("toob_licenses"), 6, value = info.version, onClick = onLicenses) }
             item {
+                val count = remember(tick) { store.skippedKinds().size }
+                SettingRow(PhoneIcons.shield, Color(0xFF34D399), "SponsorBlock", 3, sub = if (count == 0) tr("toob_off") else tr("toob_sponsor_some", count, SegmentKinds.size)) { onPage(SettingsPage.SPONSOR) }
+            }
+            if (dearrow != null) item { SettingRow(PhoneIcons.target, Color(0xFFF97316), "DeArrow", 4, sub = tr("toob_dearrow_sub"), checked = dearrow.enabled) { dearrow.change(!dearrow.enabled) } }
+            item { val on = remember(tick) { store.get("autoplay") != "off" }; SettingRow(PhoneIcons.next, Color(0xFF2DD4BF), tr("toob_next_up"), 5, checked = on) { flip("autoplay") } }
+            item { val on = remember(tick) { store.get("stats") != "off" }; SettingRow(PhoneIcons.clock, Color(0xFFF08A4B), tr("toob_send_stats"), 6, checked = on) { flip("stats") } }
+            if (features.feedback) item { SettingRow(PhoneIcons.comment, Color(0xFF4AA8FF), tr("toob_feedback"), 7) { info.openUrl("https://toob.watch/feedback?v=${info.version}&d=ios") } }
+            item { SettingRow(PhoneIcons.info, Color(0xFF9AA0A6), tr("toob_licenses"), 8, value = info.version, onClick = onLicenses) }
+            if (features.support) item {
                 Row(
                     Modifier.padding(top = 18.dp).fillMaxWidth().press(.97f, onClick = onSupport).background(Color.White, RoundedCornerShape(24.dp)).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -157,15 +178,83 @@ internal fun SettingsSheet(open: Boolean, tube: YouTube, store: Store, info: App
 }
 
 @Composable
-private fun SettingRow(icon: ImageVector, color: Color, title: String, index: Int, value: String? = null, checked: Boolean? = null, onClick: () -> Unit) {
+private fun SettingRow(icon: ImageVector, color: Color, title: String, index: Int, value: String? = null, checked: Boolean? = null, sub: String? = null, onClick: () -> Unit) {
     Row(
-        Modifier.staggerIn(80 + index * 35, dy = 30f).fillMaxWidth().press(.98f, onClick = onClick).height(60.dp),
+        Modifier.staggerIn(80 + index * 35, dy = 30f).fillMaxWidth().press(.98f, checked = checked, onClick = onClick).heightIn(min = 60.dp).padding(vertical = if (sub != null) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(15.dp),
     ) {
         Box(Modifier.size(40.dp).background(color.copy(alpha = .22f).compositeOver(Color(0xFF0B0B0B)), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Glyph(icon, 21.dp, color) }
-        Txt(title, 16.5f, Modifier.weight(1f), weight = 700, spacing = -.015f, lines = 2, line = 1.15f)
+        Column(Modifier.weight(1f)) {
+            Txt(title, 16.5f, weight = 700, spacing = -.015f, lines = 2, line = 1.15f)
+            if (sub != null) Txt(sub, 13f, Modifier.padding(top = 2.dp), color = Dim, lines = 3, line = 1.3f)
+        }
         if (value != null) Txt(value, 14f, color = Dim, weight = 600)
         if (checked != null) Toggle(checked) else Glyph(PhoneIcons.right, 18.dp, Color.White.copy(alpha = .4f))
+    }
+}
+
+@Composable
+private fun PageHead(title: String, onBack: () -> Unit) {
+    Row(Modifier.press(.96f, onClick = onBack).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Glyph(PhoneIcons.left, 20.dp, Color.White.copy(alpha = .8f), label = tr("toob_back"))
+        Txt(tr("toob_settings_title"), 14.5f, color = Color.White.copy(alpha = .8f), weight = 700)
+    }
+    Txt(title, 30f, Modifier.padding(top = 6.dp), weight = 900, lines = 2, line = 1.08f, spacing = -.05f)
+}
+
+@Composable
+private fun LanguagePage(language: LanguageChoice, onBack: () -> Unit) {
+    val names = remember { Words.names.toList() }
+    val list = rememberLazyListState(remember { (names.indexOfFirst { it.first == language.chosen } - 2).coerceAtLeast(0) })
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 12.dp)) { PageHead(tr("toob_language"), onBack) }
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 26.dp)) {
+            item { LanguageRow(tr("toob_quality_auto"), language.chosen == null, note = Words.names[language.system]) { language.choose(null) } }
+            item { Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .1f))) }
+            items(names) { (code, name) -> LanguageRow(name, code == language.chosen) { language.choose(code) } }
+        }
+    }
+}
+
+@Composable
+private fun LanguageRow(title: String, on: Boolean, note: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().semantics { selected = on }.press(.985f, onClick = onClick)
+            .background(if (on) Color.White.copy(alpha = .1f) else Color.Transparent, RoundedCornerShape(16.dp)).heightIn(min = 54.dp).padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Txt(title, 16f, Modifier.weight(1f), weight = if (on) 800 else 650, lines = 2, line = 1.3f)
+        if (note != null) Txt(note, 14f, color = Dim, weight = 600)
+        if (on) Glyph(PhoneIcons.check, 21.dp, AppColors.Accent)
+    }
+}
+
+@Composable
+private fun SponsorPage(store: Store, tick: Int, flip: (String) -> Unit, onBack: () -> Unit) {
+    val on = remember(tick) { store.sponsorOn() }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 26.dp)) {
+        item {
+            Column {
+                PageHead("SponsorBlock", onBack)
+                Txt(tr("toob_sponsor_choose"), 14.5f, Modifier.padding(top = 3.dp, bottom = 10.dp), color = Dim, lines = 3, line = 1.35f)
+            }
+        }
+        item { SettingRow(PhoneIcons.shield, Color(0xFF34D399), "SponsorBlock", 0, checked = on) { flip("sponsor") } }
+        item { Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .1f))) }
+        items(SegmentKinds.entries.toList()) { (category, kind) ->
+            val checked = remember(tick) { store.kindOn(category) }
+            Row(
+                Modifier.fillMaxWidth().graphicsLayer { alpha = if (on) 1f else .35f }
+                    .then(if (on) Modifier.press(.98f, checked = checked) { flip("sponsor-$category") } else Modifier.toggleable(checked, enabled = false, role = Role.Switch) {})
+                    .heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(15.dp),
+            ) {
+                Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(14.dp).background(kind.color, CircleShape)) }
+                Txt(tr(kind.key), 16f, Modifier.weight(1f), weight = 700, spacing = -.015f, lines = 2, line = 1.15f)
+                Toggle(checked)
+            }
+        }
+        item { Txt(tr("toob_sponsor_colors"), 13f, Modifier.padding(top = 14.dp), color = Faint, lines = 4, line = 1.4f) }
     }
 }
 
@@ -231,7 +320,10 @@ internal fun MenuSheet(menu: Menu?, wide: Boolean, foot: Dp, onClose: () -> Unit
     if (menu != null) last = menu
     val shown = last ?: return
     Sheet(menu != null, wide, foot, tall = false, onClose = onClose) {
-        Txt(shown.title, 25f, Modifier.padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 12.dp), weight = 900, lines = 2, line = 1.08f, spacing = -.045f)
+        Row(Modifier.padding(start = if (shown.back != null) 8.dp else 22.dp, end = 22.dp, top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            shown.back?.let { back -> Box(Modifier.press(.86f, onClick = back).size(44.dp), contentAlignment = Alignment.Center) { Glyph(PhoneIcons.left, 24.dp, label = tr("toob_back")) } }
+            Txt(shown.title, 25f, Modifier.weight(1f).padding(start = if (shown.back != null) 6.dp else 0.dp), weight = 900, lines = 2, line = 1.08f, spacing = -.045f)
+        }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 18.dp)) {
             itemsIndexed(shown.rows) { _, row ->
                 Row(
@@ -240,7 +332,7 @@ internal fun MenuSheet(menu: Menu?, wide: Boolean, foot: Dp, onClose: () -> Unit
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Txt(row.title, 16f, Modifier.weight(1f), weight = if (row.selected) 800 else 650, lines = 3, line = 1.3f)
-                    row.note?.let { Txt(it, 14f, color = Dim, weight = 600) }
+                    (row.live?.invoke() ?: row.note)?.let { Txt(it, 14f, color = Dim, weight = 600, tabular = true) }
                     if (row.selected) Glyph(PhoneIcons.check, 21.dp, AppColors.Accent) else if (row.drill) Glyph(PhoneIcons.right, 17.dp, Color.White.copy(alpha = .4f))
                 }
             }
@@ -387,7 +479,8 @@ private fun CommentRow(comment: Comment, onReplies: (() -> Unit)?) {
 internal fun Messages(remote: Remote, top: Dp) {
     var message by remember { mutableStateOf<RemoteMessage?>(null) }
     LaunchedEffect(remote.version) {
-        delay(2_500)
+        if (message?.id != remote.nextMessage()?.id) message = null
+        if (message == null) delay(2_500)
         while (true) {
             val next = remote.nextMessage() ?: break
             message = next

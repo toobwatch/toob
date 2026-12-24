@@ -190,14 +190,14 @@ internal fun LazyListScope.feedEntries(entries: List<FeedEntry>, actions: CardAc
 internal fun BigCard(card: VideoCard, index: Int, actions: CardActions) {
     Column(Modifier.fillMaxWidth().padding(bottom = 20.dp).staggerIn(index.coerceAtMost(7) * 50, dy = 36f, durationMs = 600).press(.985f, onLong = { actions.menu(card) }) { actions.open(card) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(AppColors.SurfaceRaised)) {
-            RemoteImage(card.backdropUrls + card.thumbnailUrl, null, Modifier.fillMaxSize(), decodeWidth = 960, decodeHeight = 540, minWidth = 400)
+            CalmImage(card.calmId, card.listImageUrls, null, Modifier.fillMaxSize(), decodeWidth = 960, decodeHeight = 540, minWidth = 400)
             Duration(card, Modifier.align(Alignment.BottomEnd).padding(8.dp))
             if (card.progress > 0f) Progress(card.progress, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp))
         }
         Row(Modifier.padding(start = 12.dp, top = 12.dp, end = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Avatar(null, card.channel.ifBlank { card.title }, 36.dp)
             Column(Modifier.weight(1f)) {
-                Txt(card.title, 15f, weight = 600, lines = 2, line = 1.33f)
+                Txt(shownTitle(card), 15f, weight = 600, lines = 2, line = 1.33f)
                 Txt(card.subtitle(), 12.5f, Modifier.padding(top = 3.dp), color = Dim, lines = 2, line = 1.36f)
             }
             Box(Modifier.press(.85f) { actions.menu(card) }.size(36.dp, 40.dp), contentAlignment = Alignment.TopCenter) { Glyph(PhoneIcons.dots, 18.dp, label = tr("toob_btn_more"), modifier = Modifier.padding(top = 2.dp).graphicsLayer { rotationZ = 90f }) }
@@ -231,9 +231,9 @@ internal fun ShortsBlock(cards: List<VideoCard>, titles: Map<String, VideoDetail
 @Composable
 internal fun ShortTile(card: VideoCard, known: String?, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.aspectRatio(9f / 14f).clip(RoundedCornerShape(14.dp)).background(AppColors.SurfaceRaised).press(.96f, onClick = onClick)) {
-        RemoteImage(listOf(card.thumbnailUrl) + card.backdropUrls, null, Modifier.fillMaxSize(), decodeWidth = 360, decodeHeight = 560)
+        CalmImage(card.calmId, listOf(card.thumbnailUrl) + card.backdropUrls, null, Modifier.fillMaxSize(), decodeWidth = 360, decodeHeight = 560)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .52f to Color.Transparent, 1f to Color(0xC7000000))))
-        val title = card.title.ifBlank { known.orEmpty() }
+        val title = shownTitle(card).ifBlank { known.orEmpty() }
         if (title.isNotBlank()) Txt(title, 14f, Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 10.dp), weight = 700, lines = 2, line = 1.28f)
     }
 }
@@ -241,24 +241,24 @@ internal fun ShortTile(card: VideoCard, known: String?, modifier: Modifier, onCl
 @Composable
 internal fun StartPage(store: SectionStore, sections: List<Section>, shorts: ShortsFeed, m: PhoneMetrics, unread: Int, actions: CardActions, onShort: (VideoCard, List<VideoCard>) -> Unit, onBell: (() -> Unit)?, onSearch: () -> Unit, top: Int) {
     val ids = remember { listOf(SectionIds.HOME, SectionIds.MUSIC, SectionIds.GAMING, SectionIds.LIVE, SectionIds.NEWS, SectionIds.SPORTS) }
-    val chips = remember(sections) { ids.mapNotNull { id -> sections.firstOrNull { it.id == id } }.mapIndexed { i, s -> if (i == 0) tr("toob_all") else s.title } }
+    val chips = remember(sections, Words.code) { ids.mapNotNull { id -> sections.firstOrNull { it.id == id } }.mapIndexed { i, s -> if (i == 0) tr("toob_all") else s.title } }
     var selected by remember { mutableIntStateOf(0) }
     val section = sections.first { it.id == ids[selected] }
     val list = rememberLazyListState()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val hider = rememberHider(list, with(density) { (m.top + m.header + m.chips).toPx() })
     LaunchedEffect(top) { if (top > 0) list.animateScrollToItem(0) }
-    LaunchedEffect(section.id) { store.ensure(section); list.scrollToItem(0) }
+    LaunchedEffect(store, section.id) { store.ensure(section); list.scrollToItem(0) }
     Box(Modifier.fillMaxSize()) {
         val load = store.states[section.id] ?: Load.Loading
         val pad = m.top + m.header + m.chips
         when {
             load is Load.Loading -> LoadingFeed(Modifier.padding(top = pad + 8.dp))
-            load == Load.Failed -> Box(Modifier.fillMaxSize().padding(top = pad, bottom = m.bottom), contentAlignment = Alignment.Center) { Notice(tr("toob_error_title"), tr("toob_feed_failed"), tr("toob_retry")) { store.reload(section) } }
+            load is Load.Failed -> Box(Modifier.fillMaxSize().padding(top = pad, bottom = m.bottom), contentAlignment = Alignment.Center) { Notice(tr("toob_error_title"), load.message, tr("toob_retry")) { store.reload(section) } }
             load is Load.Content -> {
                 LaunchedEffect(Unit) { shorts.ensure() }
                 val extra = if (selected == 0) shorts.items.take(8) else emptyList()
-                LaunchedEffect(extra.size) { extra.forEach { shorts.describe(it.videoId) } }
+                LaunchedEffect(extra.size, shorts.edition) { extra.forEach { shorts.describe(it.videoId) } }
                 val entries = remember(load, extra.size) { mixFeed(load.rows.flatMap { it.items }, extra) }
                 if (entries.isEmpty()) Box(Modifier.fillMaxSize().padding(top = pad, bottom = m.bottom), contentAlignment = Alignment.Center) { Notice(tr("toob_empty_title"), tr("toob_empty_section", section.title), tr("toob_retry")) { store.reload(section) } }
                 else LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = pad, bottom = m.bottom + 16.dp)) {
@@ -289,8 +289,8 @@ internal fun SubsPage(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val hider = rememberHider(list, with(density) { (m.top + m.header + m.chips).toPx() })
     LaunchedEffect(top) { if (top > 0) list.animateScrollToItem(0) }
-    LaunchedEffect(signedIn) { if (signedIn) store.ensure(section) }
-    val channels by produceState(emptyList<ChannelChip>(), signedIn) { value = if (signedIn) runCatching { tube.channels() }.getOrDefault(emptyList()) else emptyList() }
+    LaunchedEffect(signedIn, store) { if (signedIn) store.ensure(section) }
+    val channels by produceState(emptyList<ChannelChip>(), signedIn, store) { value = if (signedIn) runCatching { tube.channels() }.getOrDefault(emptyList()) else emptyList() }
     val chips = listOf(tr("toob_all"), tr("toob_videos"), tr("toob_tab_shorts"), tr("toob_live"))
     Box(Modifier.fillMaxSize()) {
         val pad = m.top + m.header + m.chips
@@ -312,7 +312,7 @@ internal fun SubsPage(
                 }
                 when (load) {
                     Load.Loading -> item(key = "load") { LoadingFeed(Modifier.padding(top = 8.dp)) }
-                    Load.Failed -> item(key = "fail") { Notice(tr("toob_error_title"), tr("toob_feed_failed"), tr("toob_retry"), Modifier.padding(top = 80.dp)) { store.reload(section) } }
+                    is Load.Failed -> item(key = "fail") { Notice(tr("toob_error_title"), load.message, tr("toob_retry"), Modifier.padding(top = 80.dp)) { store.reload(section) } }
                     is Load.Content -> {
                         val all = load.rows.flatMap { it.items }
                         val picked = when (SubsFilter.entries[filter]) {
@@ -351,7 +351,8 @@ internal fun YouPage(
     val playlists = sections.first { it.id == SectionIds.PLAYLISTS }
     val list = rememberLazyListState()
     LaunchedEffect(top) { if (top > 0) list.animateScrollToItem(0) }
-    LaunchedEffect(signedIn) { if (signedIn) { store.ensure(history); store.ensure(playlists) } }
+    LaunchedEffect(signedIn, store) { if (signedIn) { store.ensure(history); store.ensure(playlists) } }
+    val support = LocalFeatures.current.support
     val account by produceState<Account?>(null, signedIn) { value = if (signedIn) runCatching { tube.account() }.getOrNull() else null }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = m.top + m.header, bottom = m.bottom + 20.dp)) {
@@ -383,7 +384,7 @@ internal fun YouPage(
                 item(key = "ll") { MenuLine(PhoneIcons.like, tr("toob_liked")) { onPlaylist(VideoCard("VLLL", "VLLL", tr("toob_liked"), "", null, null, emptyList(), null, 0f, false, "VLLL")) } }
             }
             item(key = "settings") { MenuLine(NavIcons.gear, tr("toob_settings_title"), onClick = onSettings) }
-            item(key = "support") {
+            if (support) item(key = "support") {
                 Row(
                     Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).fillMaxWidth().press(.97f, onClick = onSupport)
                         .background(Brush.linearGradient(listOf(Color(0xFFD99055), Color(0xFFA84B08))), RoundedCornerShape(18.dp)).padding(14.dp),
@@ -415,7 +416,7 @@ private fun LazyListScope.shelf(id: String, title: String, load: Load?, actions:
                 itemsIndexed(items, key = { _, c -> c.key }) { i, card ->
                     Column(Modifier.width(160.dp).staggerIn(i.coerceAtMost(5) * 45, dy = 24f).press(.96f, onLong = { actions.menu(card) }) { if (card.browseId != null && onPlaylist != null) onPlaylist(card) else actions.open(card) }) {
                         Thumb(card, Modifier.fillMaxWidth().aspectRatio(16f / 9f), radius = 10.dp)
-                        Txt(card.title, 13.5f, Modifier.padding(top = 7.dp), weight = 600, lines = 2, line = 1.3f)
+                        Txt(shownTitle(card), 13.5f, Modifier.padding(top = 7.dp), weight = 600, lines = 2, line = 1.3f)
                         Txt(card.channel.ifBlank { card.meta.orEmpty() }, 12f, Modifier.padding(top = 2.dp), color = Dim)
                     }
                 }
@@ -436,7 +437,7 @@ private fun MenuLine(icon: ImageVector, title: String, onClick: () -> Unit) {
 @Composable
 internal fun BellPage(tube: YouTube, m: PhoneMetrics, onOpen: (String) -> Unit, onBack: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
-    val items by produceState<List<Notification>?>(null, attempt) { value = null; value = runCatching { tube.notifications() }.getOrDefault(emptyList()) }
+    val items by produceState<List<Notification>?>(null, attempt, Words.code) { value = null; value = runCatching { tube.notifications() }.getOrDefault(emptyList()) }
     Column(Modifier.fillMaxSize().background(Ink).padding(top = m.top)) {
         Row(Modifier.fillMaxWidth().height(m.header).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.press(.86f, onClick = onBack).size(44.dp), contentAlignment = Alignment.Center) { Glyph(PhoneIcons.left, 24.dp, label = tr("toob_back")) }
@@ -459,7 +460,7 @@ internal fun BellPage(tube: YouTube, m: PhoneMetrics, onOpen: (String) -> Unit, 
                             Txt(n.text, 14f, weight = 500, lines = 3, line = 1.36f)
                             Txt(n.time, 12f, Modifier.padding(top = 4.dp), color = Dim)
                         }
-                        if (n.imageUrl != null) RemoteImage(listOf(n.imageUrl), null, Modifier.size(76.dp, 43.dp).clip(RoundedCornerShape(7.dp)), decodeWidth = 240, decodeHeight = 135)
+                        if (n.imageUrl != null) CalmImage(n.videoId, listOf(n.imageUrl), null, Modifier.size(76.dp, 43.dp).clip(RoundedCornerShape(7.dp)), decodeWidth = 240, decodeHeight = 135)
                     }
                 }
             }

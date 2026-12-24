@@ -8,7 +8,6 @@ import watch.toob.common.app.presenters.dialogs.menu.VideoMenuPresenter.VideoMen
 import java.lang.ref.WeakReference;
 
 public abstract class ContextMenuProvider {
-    public static int MENU_TYPE_ANY = 0;
     public static int MENU_TYPE_VIDEO = 1;
     public static int MENU_TYPE_SECTION = 2;
     private final long mId;

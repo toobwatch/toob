@@ -19,6 +19,15 @@ public class MessageHelpers {
     private static final Runnable sCleanupContext = MessageHelpers::cancelToasts;
     private static final Handler sHandler = new Handler(Looper.getMainLooper());
     private static float sTextSize;
+    private static volatile @Nullable Presenter sPresenter;
+
+    public interface Presenter {
+        boolean show(String message, boolean isLong);
+    }
+
+    public static void setPresenter(@Nullable Presenter presenter) {
+        sPresenter = presenter;
+    }
 
     public static void showMessage(final Context ctx, final String TAG, final Throwable ex) {
         showMessage(ctx, TAG + ": %s", Helpers.toString(ex));
@@ -33,6 +42,18 @@ public class MessageHelpers {
     }
 
     public static void showMessage(final Context ctx, final String msg, final boolean isLong) {
+        if (ctx == null || msg == null || msg.isEmpty()) {
+            return;
+        }
+
+        Presenter presenter = sPresenter;
+
+        if (presenter == null || !presenter.show(Helpers.ellipsize(msg, MAX_LEN), isLong)) {
+            showToast(ctx, msg, isLong);
+        }
+    }
+
+    public static void showToast(final Context ctx, final String msg, final boolean isLong) {
         if (ctx == null || msg == null || msg.isEmpty()) {
             return;
         }

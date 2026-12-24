@@ -13,6 +13,7 @@ import watch.toob.sharedutils.helpers.Helpers;
 import watch.toob.sharedutils.helpers.MessageHelpers;
 import watch.toob.sharedutils.mylogger.Log;
 import watch.toob.sharedutils.rx.RxHelper;
+import watch.toob.common.app.presenters.AddDevicePresenter;
 import watch.toob.common.R;
 import watch.toob.common.app.models.data.Video;
 import watch.toob.common.app.models.playback.BasePlayerController;
@@ -54,6 +55,7 @@ public class RemoteController extends BasePlayerController implements OnDataChan
 
     @Override
     public void onDataChange() {
+        mConnected = mConnected && mRemoteControlData.isConnected();
         tryListening();
     }
 
@@ -265,12 +267,24 @@ public class RemoteController extends BasePlayerController implements OnDataChan
             case Command.TYPE_UNDEFINED:
             case Command.TYPE_UPDATE_PLAYLIST:
                 break;
+            case Command.TYPE_REMOTE_PRESENT:
+                AddDevicePresenter.endTrial();
+                mRemoteControlData.endTrial();
+                mRemoteControlData.setConnected(true);
+                break;
+            case Command.TYPE_REMOTE_ABSENT:
+                mRemoteControlData.setConnected(false);
+                break;
             case Command.TYPE_STOP:
+                mConnected = false;
+                break;
             case Command.TYPE_DISCONNECTED:
                 mConnected = false;
+                mRemoteControlData.setConnected(false);
                 break;
             default:
                 mConnected = true;
+                mRemoteControlData.setConnected(true);
         }
 
         Log.d(TAG, "Is remote connected: %s, command type: %s", mConnected, command.getType());
@@ -413,6 +427,8 @@ public class RemoteController extends BasePlayerController implements OnDataChan
                 }
                 break;
             case Command.TYPE_CONNECTED:
+                AddDevicePresenter.endTrial();
+                mRemoteControlData.endTrial();
                 registerVolumeObserver();
                 mRemoteControlData.setConnectedBefore(true);
                 break;

@@ -21,13 +21,16 @@ internal object DeArrowService {
                 }
 
                 override fun getTitle(): String? {
-                    return it.titles?.firstOrNull { !(it?.original ?: false) }?.title?.replace(">", "")
+                    return it.titles?.firstOrNull()?.takeIf { top -> isWanted(top.original, top.votes, top.locked) }?.title?.replace(">", "")
                 }
 
                 override fun getThumbnailUrl(): String? {
-                    return it.thumbnails?.firstOrNull { !(it?.original ?: false) }?.let { "${DeArrowApiHelper.THUMBNAIL_URL}?videoID=$videoId&time=${it.timestamp}" }
+                    return it.thumbnails?.firstOrNull()?.takeIf { top -> top.timestamp != null && isWanted(top.original, top.votes, top.locked) }?.let { top -> "${DeArrowApiHelper.THUMBNAIL_URL}?videoID=$videoId&time=${top.timestamp}" }
                 }
             }
         }
     }
+
+    private fun isWanted(original: Boolean?, votes: Int?, locked: Boolean?): Boolean =
+        original != true && (locked == true || (votes ?: 0) >= 0)
 }

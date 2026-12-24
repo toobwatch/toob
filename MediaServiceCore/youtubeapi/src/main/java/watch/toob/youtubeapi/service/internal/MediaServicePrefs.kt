@@ -17,6 +17,7 @@ internal object MediaServicePrefs: SharedPreferencesBase(AppService.instance().c
     private lateinit var mProfileName: String
 
     interface ProfileChangeListener {
+        fun onProfileChanging() {}
         fun onProfileChanged()
     }
 
@@ -27,6 +28,7 @@ internal object MediaServicePrefs: SharedPreferencesBase(AppService.instance().c
     }
 
     override fun onAccountChanged(account: Account?) {
+        mListeners.forEach { it.onProfileChanging() }
         setProfileName(account)
         notifyListeners()
     }
@@ -50,6 +52,12 @@ internal object MediaServicePrefs: SharedPreferencesBase(AppService.instance().c
     fun setProfileData(key: String, data: String?) {
         setData(getProfileDataKey(key), data)
     }
+
+    val isSignedOutProfile: Boolean get() = mProfileName == ANONYMOUS_PROFILE_NAME
+
+    fun getSignedOutData(key: String): String? = getData("${ANONYMOUS_PROFILE_NAME}_$key")
+
+    fun setSignedOutData(key: String, data: String) = setData("${ANONYMOUS_PROFILE_NAME}_$key", data)
 
     private fun getProfileDataKey(dataKey: String) = "${mProfileName}_$dataKey"
 

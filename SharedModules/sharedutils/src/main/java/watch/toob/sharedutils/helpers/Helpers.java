@@ -86,12 +86,9 @@ import java.util.regex.Pattern;
 
 public final class Helpers {
     private static final String TAG = Helpers.class.getSimpleName();
-    public static final int REMOVE_PACKAGE_CODE = 521;
     private static final String ARRAY_DELIM = "%AR%";
     private static final String DATA_DELIM = "%OB%";
     private static final String PAIR_DELIM = "%PR%";
-    private static final String LEGACY_ARRAY_DELIM = "|";
-    private static final String LEGACY_DATA_DELIM = ",";
     private static final String OBJ_DELIM = "&vi;";
     private static final Pattern URL_PREFIX = Pattern.compile("^[a-z.]+://.+$");
     private static Random sRandom;
@@ -101,8 +98,6 @@ public final class Helpers {
     public static final String THUMB_UP = "\uD83D\uDC4D";
     public static final String THUMB_DOWN = "\uD83D\uDC4E";
     public static final String NON_BREAKING_SPACE = "\u00A0";
-    public static final String SPEECH = "\uD83D\uDDE8";
-    public static final String SPEAKER = "\uD83D\uDD08";
     public static final String HOURGLASS = "\u231B";
 
     public static boolean matchSubstr(String host, String mask) {
@@ -804,18 +799,6 @@ public final class Helpers {
         }
 
         return packageInfo;
-    }
-
-    public static void removePackage(Context context, String pkgName) {
-        Intent intent = new Intent(Intent.ACTION_UNINSTALL_PACKAGE);
-        intent.setData(Uri.parse("package:" + pkgName));
-        context.startActivity(intent);
-    }
-
-    public static void removePackageAndGetResult(Activity context, String pkgName) {
-        Intent intent = new Intent(Intent.ACTION_UNINSTALL_PACKAGE);
-        intent.setData(Uri.parse("package:" + pkgName));
-        context.startActivityForResult(intent, REMOVE_PACKAGE_CODE);
     }
 
     public static void installPackage(Context context, String packagePath) {

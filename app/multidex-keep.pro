@@ -17,10 +17,6 @@
 -keep class kotlin.collections.builders.MapBuilder$Companion
 -keep class org.conscrypt.Conscrypt$Version
 -keep class kotlinx.coroutines.ExecutorCoroutineDispatcher
--keepclassmembers class watch.toob.tv.ui.browse.BrowseActivity {
-    <init>(...);
-    public void onCreate(android.os.Bundle);
-}
 -keepclassmembers class org.slf4j.LoggerFactory {
     public static org.slf4j.Logger getLogger(java.lang.Class);
 }
@@ -54,9 +50,6 @@
     <init>(...);
     android.graphics.LinearGradient mLowFadeShader;
 }
--keepclassmembers class watch.toob.tv.ui.browse.video.MultipleRowsFragment$ItemViewClickedListener {
-    <init>(...);
-}
 -keepclassmembers class watch.toob.youtubeapi.common.helpers.PostDataHelper {
     <clinit>(...);
     java.lang.String createQueryTV(java.lang.String);
@@ -84,11 +77,6 @@
 -keepclassmembers class watch.toob.youtubeapi.service.YouTubeServiceManager {
     <init>(...);
 }
--keepclassmembers class watch.toob.tv.ui.widgets.vineyard.TagCardView {
-    <init>(...);
-    android.widget.TextView mTagNameText;
-    android.widget.ImageView mResultImage;
-}
 -keepclassmembers class watch.toob.tv.ui.widgets.marqueetextviewcompat.MarqueeTextViewCompat {
     <init>(...);
 }
@@ -106,7 +94,6 @@
 -keepclassmembers class watch.toob.sharedutils.helpers.Helpers {
     java.lang.String ARRAY_DELIM;
     java.lang.String DATA_DELIM;
-    java.lang.String LEGACY_ARRAY_DELIM;
     java.lang.Object findFirst(java.util.Collection, watch.toob.sharedutils.helpers.Helpers$Filter);
 }
 -keepclassmembers class com.google.android.exoplayer2.PlaybackParameters {
@@ -178,9 +165,6 @@
     androidx.leanback.widget.VerticalGridView getVerticalGridView();
 }
 -keepclassmembers class watch.toob.common.app.models.playback.controllers.VideoStateController {
-    <init>(...);
-}
--keepclassmembers class watch.toob.tv.ui.browse.BrowseSectionFragmentFactory {
     <init>(...);
 }
 -keepclassmembers class androidx.room.RoomDatabase {

@@ -155,7 +155,7 @@ public class GridFragmentHelper {
     }
 
     private static boolean canMergeWithGroup(VideoGroupObjectAdapter adapter, VideoGroup group) {
-        if (adapter.isEmpty())
+        if (adapter.isEmpty() || group.isShortsRow)
             return false;
 
         VideoGroup lastGroup = adapter.getAll().get(adapter.size() - 1).getGroup();

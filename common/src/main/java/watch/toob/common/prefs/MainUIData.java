@@ -92,6 +92,8 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     public static final long UI_TWEAK_DEFAULT = UI_TWEAK_ROUNDED_CORNERS;
     public static final int HOME_LAYOUT_CINEMA = 0;
     public static final int HOME_LAYOUT_LARGE = 1;
+    private static final float DEFAULT_UI_SCALE = 1.0f;
+    private static final int DEFAULT_COLOR_SCHEME_INDEX = 1;
     @SuppressLint("StaticFieldLeak")
     private static MainUIData sInstance;
     private final Context mContext;
@@ -217,7 +219,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     }
 
     public float getUIScale() {
-        return mUIScale;
+        return DEFAULT_UI_SCALE;
     }
 
     public void setUIScale(float scale) {
@@ -231,7 +233,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     }
 
     public ColorScheme getColorScheme() {
-        return mColorSchemes.get(mColorSchemeIndex);
+        return mColorSchemes.get(DEFAULT_COLOR_SCHEME_INDEX);
     }
 
     public void setColorScheme(ColorScheme scheme) {
@@ -452,8 +454,8 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         String[] split = Helpers.splitData(data);
 
         mVideoGridScale = Helpers.parseFloat(split, 1, 1.0f);
-        mUIScale = Helpers.parseFloat(split, 2, 1.0f);
-        mColorSchemeIndex = Helpers.parseInt(split, 3, 1);
+        mUIScale = Helpers.parseFloat(split, 2, DEFAULT_UI_SCALE);
+        mColorSchemeIndex = Helpers.parseInt(split, 3, DEFAULT_COLOR_SCHEME_INDEX);
         mIsCardMultilineTitleEnabled = Helpers.parseBoolean(split, 4, true);
         mChannelCategorySorting = Helpers.parseInt(split, 5, CHANNEL_SORTING_LAST_VIEWED);
         mPlaylistsStyle = Helpers.parseInt(split, 6, PLAYLISTS_STYLE_GRID);
@@ -511,7 +513,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
 
     private void persistState() {
         onDataChange();
-        Utils.postDelayed(mPersistStateInt, 1_000);
+        Utils.postDelayed(mPersistStateInt, 300);
     }
 
     private void persistStateInt() {

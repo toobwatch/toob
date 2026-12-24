@@ -2,6 +2,7 @@ package watch.toob.common.app.presenters.dialogs;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.os.SystemClock;
 import watch.toob.appupdatechecker2.AppUpdateChecker;
 import watch.toob.appupdatechecker2.AppUpdateCheckerListener;
 import watch.toob.sharedutils.helpers.MessageHelpers;
@@ -15,6 +16,7 @@ import watch.toob.common.remote.Remote;
 import watch.toob.common.utils.LoadingManager;
 import watch.toob.common.utils.Utils;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,7 +26,26 @@ public class AppUpdatePresenter extends BasePresenter<Void> implements AppUpdate
     private final AppUpdateChecker mUpdateChecker;
     private final AppDialogPresenter mSettingsPresenter;
     private final String[] mUpdateManifestUrls;
-    private boolean mIsForceCheck;
+    private static final long CHECK_TIMEOUT_MS = 10 * 60 * 1_000;
+    private static boolean sIsForceCheck;
+    private static long sCheckStartedMs;
+    private static PendingUpdate sPendingUpdate;
+
+    private static class PendingUpdate {
+        final String versionName;
+        final List<String> changelog;
+        final String apkPath;
+
+        PendingUpdate(String versionName, List<String> changelog, String apkPath) {
+            this.versionName = versionName;
+            this.changelog = changelog;
+            this.apkPath = apkPath;
+        }
+
+        boolean isValid() {
+            return apkPath != null && new File(apkPath).length() > 0;
+        }
+    }
 
     public AppUpdatePresenter(Context context) {
         super(context);
@@ -51,31 +72,73 @@ public class AppUpdatePresenter extends BasePresenter<Void> implements AppUpdate
     }
 
     public void start(boolean forceCheck) {
-        mIsForceCheck = forceCheck;
-
         if (forceCheck) {
+            sIsForceCheck = true;
             LoadingManager.showLoading(getContext(), true);
-            mUpdateChecker.forceCheckForUpdates(mUpdateManifestUrls);
-        } else if (Remote.isUpdateCheckDue(getContext())) {
+
+            if (!isCheckRunning()) {
+                sCheckStartedMs = SystemClock.elapsedRealtime();
+                mUpdateChecker.forceCheckForUpdates(mUpdateManifestUrls);
+            }
+
+            return;
+        }
+
+        if (isCheckRunning()) {
+            return;
+        }
+
+        if (sPendingUpdate != null) {
+            if (sPendingUpdate.isValid()) {
+                showUpdateDialog(false);
+                return;
+            }
+
+            sPendingUpdate = null;
+        }
+
+        if (Remote.isUpdateCheckDue(getContext())) {
+            sIsForceCheck = false;
+            sCheckStartedMs = SystemClock.elapsedRealtime();
+            Remote.markUpdateTried(getContext());
             mUpdateChecker.checkForUpdates(mUpdateManifestUrls);
         }
     }
 
+    private static boolean isCheckRunning() {
+        return sCheckStartedMs > 0 && SystemClock.elapsedRealtime() - sCheckStartedMs < CHECK_TIMEOUT_MS;
+    }
+
     @Override
     public void onUpdateFound(String versionName, List<String> changelog, String apkPath) {
-        if (mIsForceCheck) {
+        boolean isForceCheck = sIsForceCheck;
+        sIsForceCheck = false;
+        sCheckStartedMs = 0;
+
+        if (isForceCheck) {
             LoadingManager.showLoading(getContext(), false);
         }
 
-        showUpdateDialog(versionName, changelog, apkPath);
+        sPendingUpdate = new PendingUpdate(versionName, changelog, apkPath);
+        showUpdateDialog(isForceCheck);
     }
 
     @Override
     public void onUpdateError(Exception error) {
-        if (mIsForceCheck) {
+        boolean isForceCheck = sIsForceCheck;
+        boolean isLatestVersion = AppUpdateCheckerListener.LATEST_VERSION.equals(error.getMessage());
+        sIsForceCheck = false;
+        sCheckStartedMs = 0;
+
+        if (isLatestVersion) {
+            sPendingUpdate = null;
+            Remote.markUpdateChecked(getContext());
+        }
+
+        if (isForceCheck) {
             LoadingManager.showLoading(getContext(), false);
 
-            if (AppUpdateCheckerListener.LATEST_VERSION.equals(error.getMessage())) {
+            if (isLatestVersion) {
                 MessageHelpers.showMessage(getContext(), R.string.update_not_found);
             } else {
                 MessageHelpers.showMessage(getContext(), String.format("%s: %s", getContext().getString(R.string.update_error),
@@ -86,24 +149,29 @@ public class AppUpdatePresenter extends BasePresenter<Void> implements AppUpdate
         onFinish();
     }
 
-    private void showUpdateDialog(String versionName, List<String> changelog, String apkPath) {
-        if (getContext() == null || getViewManager().isPlayerInForeground() || !Utils.isAppInForegroundFixed()) {
+    private void showUpdateDialog(boolean isForceCheck) {
+        PendingUpdate update = sPendingUpdate;
+
+        if (update == null || getContext() == null || getViewManager().isPlayerInForeground() || !Utils.isAppInForegroundFixed()) {
             return;
         }
 
-        if (mSettingsPresenter.isDialogShown() && !mIsForceCheck) {
+        if (mSettingsPresenter.isDialogShown() && !isForceCheck) {
             return;
         }
 
         mSettingsPresenter.appendSingleButton(
                 UiOptionItem.from(getContext().getString(R.string.install_update), optionItem -> {
-                    GeneralData.instance(getContext()).setChangelog(changelog);
+                    GeneralData.instance(getContext()).setChangelog(update.changelog);
                     mUpdateChecker.installUpdate();
                 }, false));
-        mSettingsPresenter.appendStringsCategory(getContext().getString(R.string.update_changelog), createChangelogOptions(changelog));
+        mSettingsPresenter.appendStringsCategory(getContext().getString(R.string.update_changelog), createChangelogOptions(update.changelog));
 
         mSettingsPresenter.setId(AppDialogPresenter.UPDATE_DIALOG_ID);
-        mSettingsPresenter.showDialog(String.format("%s %s", getContext().getString(R.string.app_name), versionName), AppUpdatePresenter::unhold);
+        mSettingsPresenter.showDialog(String.format("%s %s", getContext().getString(R.string.app_name), update.versionName), AppUpdatePresenter::unhold);
+
+        sPendingUpdate = null;
+        Remote.markUpdateChecked(getContext());
     }
 
     private List<OptionItem> createChangelogOptions(List<String> changelog) {

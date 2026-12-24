@@ -83,7 +83,7 @@ public class VideoLoaderController extends BasePlayerController {
         item.isShuffled = false;
 
         if (!item.fromQueue && !item.belongsToPlaybackQueue()) {
-            mPlaylist.add(item);
+            mPlaylist.start(item);
         } else {
             item.fromQueue = false;
         }
@@ -160,12 +160,22 @@ public class VideoLoaderController extends BasePlayerController {
 
         if (next != null) {
             openVideoInt(next);
-        } else {
+        } else if (!mSuggestionsController.continueShortsRow(this::loadNextShort)) {
             waitMetadataSync(getVideo(), true);
         }
 
         if (getPlayerTweaksData().isPlayerUiOnNextEnabled()) {
             getPlayer().showOverlay(true);
+        }
+    }
+
+    private void loadNextShort() {
+        Video next = mSuggestionsController.getNext();
+
+        if (next != null) {
+            openVideoInt(next);
+        } else {
+            waitMetadataSync(getVideo(), true);
         }
     }
 
@@ -348,7 +358,7 @@ public class VideoLoaderController extends BasePlayerController {
         player.showBackground(bgImageUrl);
     }
 
-    private void reloadVideo(int delayMs) {
+    public void reloadVideo(int delayMs) {
         if (getPlayer() == null) {
             return;
         }
@@ -564,13 +574,39 @@ public class VideoLoaderController extends BasePlayerController {
         }
     }
 
+    public boolean isNextVideoExpected() {
+        Video video = getVideo();
+
+        if (getPlayer() == null || video == null || isEmbedPlayer()) {
+            return false;
+        }
+
+        switch (getPlaybackMode()) {
+            case PlayerConstants.PLAYBACK_MODE_ALL:
+            case PlayerConstants.PLAYBACK_MODE_SHUFFLE:
+                return true;
+            case PlayerConstants.PLAYBACK_MODE_LIST:
+                return video.hasNextPlaylist() || mPlaylist.getNext() != null;
+            default:
+                return false;
+        }
+    }
+
+    static boolean isSingleShorts(Video video) {
+        if (video == null || !video.isShorts) {
+            return false;
+        }
+
+        return video.belongsToShortsGroup() || (video.getGroup() == null && !video.hasPlaylist() && !video.isRemote);
+    }
+
     private int getPlaybackMode() {
         int playbackMode = getPlayerData().getPlaybackMode();
 
         Video video = getVideo();
         if (video != null && video.finishOnEnded) {
             playbackMode = PlayerConstants.PLAYBACK_MODE_CLOSE;
-        } else if (video != null && video.belongsToShortsGroup() && getPlayerTweaksData().isLoopShortsEnabled()) {
+        } else if (isSingleShorts(video) && getPlayerTweaksData().isLoopShortsEnabled()) {
             playbackMode = PlayerConstants.PLAYBACK_MODE_ONE;
         }
         return playbackMode;

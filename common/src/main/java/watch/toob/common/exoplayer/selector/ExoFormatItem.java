@@ -20,7 +20,6 @@ public class ExoFormatItem implements FormatItem {
     public static final int RESOLUTION_SD = 1;
     public static final int RESOLUTION_LD = 0;
     public static final int FORMAT_AVC = 0;
-    public static final int FORMAT_VP9 = 1;
     public static final int FORMAT_MP4A = 2;
     public static final int FPS_30 = 0;
     private int mType;

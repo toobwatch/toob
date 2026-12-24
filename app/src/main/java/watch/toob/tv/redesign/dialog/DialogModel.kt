@@ -17,16 +17,17 @@ enum class LevelKind {
 sealed interface DialogRow {
     val title: String
     val description: String?
+    val mark: Int? get() = null
 
     data class Drill(override val title: String, override val description: String?, val value: String?) : DialogRow
 
     data class Switch(override val title: String, override val description: String?, val checked: Boolean) : DialogRow
 
-    data class Action(override val title: String, override val description: String?, val destructive: Boolean = false) : DialogRow
+    data class Action(override val title: String, override val description: String?, val destructive: Boolean = false, override val mark: Int? = null) : DialogRow
 
     data class Choice(override val title: String, override val description: String?, val selected: Boolean) : DialogRow
 
-    data class Check(override val title: String, override val description: String?, val checked: Boolean) : DialogRow
+    data class Check(override val title: String, override val description: String?, val checked: Boolean, override val mark: Int? = null) : DialogRow
 }
 
 @Immutable
@@ -38,6 +39,7 @@ data class DialogLevel(
     val rows: List<DialogRow>,
     val text: String = "",
     val initialFocus: Int = 0,
+    val kicker: String? = null,
 )
 
 class DialogUiState {

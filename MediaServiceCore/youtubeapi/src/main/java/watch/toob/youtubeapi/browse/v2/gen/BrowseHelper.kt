@@ -180,7 +180,7 @@ internal fun ReelResult.getTitle(): String? = getPlayerHeader()?.reelTitleOnClic
 internal fun ReelResult.getSubtitle(): CharSequence? = getPlayerHeader()?.reelTitleOnClickCommand?.getSubtitle() ?:
     YouTubeHelper.createInfo(getVideoInfo()?.getChannelName(), getVideoInfo()?.getViews(), getVideoInfo()?.getPublishDate())
 private fun ReelResult.getVideoInfo(): EngagementPanel? = engagementPanels?.firstNotNullOfOrNull { if (it?.getTitle() != null) it else null }
-private fun ReelResult.getChannelName(): String? = getPlayerHeader()?.channelTitleText?.getText()
+internal fun ReelResult.getChannelName(): String? = getPlayerHeader()?.channelTitleText?.getText()
 private fun ReelResult.getUploadDate(): String? = getPlayerHeader()?.timestampText?.getText()
 internal fun ReelResult.getThumbnails(): ThumbnailItem? = getWatchEndpoint()?.thumbnail
 internal fun ReelResult.getBrowseId(): String? = getPlayerHeader()?.channelNavigationEndpoint?.getBrowseId()
@@ -190,6 +190,12 @@ internal fun ReelResult.getContinuationToken(): String? = sequenceContinuation ?
 internal fun ReelContinuationResult.getItems(): List<ReelWatchEndpoint?>? = entries?.mapNotNull { it?.command?.reelWatchEndpoint }
 internal fun ReelContinuationResult.getContinuationToken(): String? = continuation ?: continuationEndpoint?.continuationCommand?.token
 
+private const val AD_CHANNEL_NAME = "Video ad upload channel"
+
+internal fun isAdChannelName(name: CharSequence?): Boolean = name?.contains(AD_CHANNEL_NAME, ignoreCase = true) == true
+internal fun ReelResult.isAd(): Boolean = getWatchEndpoint()?.isAd() == true || isAdChannelName(getChannelName()) || isAdChannelName(getSubtitle())
+
+internal fun ReelWatchEndpoint.isAd(): Boolean = adClientParams != null && adClientParams.isAd != false
 internal fun ReelWatchEndpoint.getVideoId(): String? = videoId
 internal fun ReelWatchEndpoint.getThumbnails(): ThumbnailItem? = thumbnail
 internal fun ReelWatchEndpoint.getStyle(): String? = overlay?.reelPlayerOverlayRenderer?.style

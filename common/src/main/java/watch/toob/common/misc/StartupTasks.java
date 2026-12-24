@@ -2,6 +2,7 @@ package watch.toob.common.misc;
 
 import android.content.Context;
 
+import watch.toob.common.app.presenters.AddDevicePresenter;
 import watch.toob.common.prefs.GeneralData;
 import watch.toob.common.utils.Utils;
 
@@ -10,6 +11,7 @@ public class StartupTasks {
     private static boolean sStarted;
 
     public static void run(Context context) {
+        AddDevicePresenter.endStaleTrial(context);
         Utils.updateRemoteControlService(context);
 
         if (sStarted) {

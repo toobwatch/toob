@@ -13,6 +13,8 @@ import watch.toob.common.R;
 import watch.toob.common.app.models.data.Video;
 import watch.toob.common.app.models.playback.BasePlayerController;
 import watch.toob.common.app.models.playback.listener.PlayerEventListener;
+import watch.toob.common.app.models.playback.ui.UiOptionItem;
+import watch.toob.common.app.presenters.AppDialogPresenter;
 import watch.toob.common.exoplayer.selector.FormatItem;
 import watch.toob.common.misc.BufferingDetector;
 import watch.toob.common.misc.BufferingDetector.OnLongBuffering;
@@ -21,6 +23,7 @@ import watch.toob.common.prefs.PlayerTweaksData;
 import watch.toob.common.utils.Utils;
 import watch.toob.youtubeapi.service.YouTubeServiceManager;
 
+import java.util.Collections;
 import java.util.List;
 
 public class ErrorFixerController extends BasePlayerController implements OnLongBuffering {
@@ -28,10 +31,17 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     private static final long STREAM_END_THRESHOLD_MS = 180_000;
     private static final long VIDEO_END_THRESHOLD_MS = 3_000;
     private static final int MAX_SABR_ERROR_FIX_ATTEMPTS = 1;
+    private static final int[] RETRY_DELAYS_MS = {1_000, 2_000, 5_000, 15_000};
+    private static final int CONNECTION_CHECK_INTERVAL_MS = 5_000;
+    private static final int RETRY_DIALOG_ID = 566;
     private final BufferingDetector mBufferingDetector = new BufferingDetector(this);
     private VideoLoaderController mVideoLoaderController;
     private String mSabrErrorFixVideoId;
     private int mSabrErrorFixAttempts;
+    private String mRetryVideoId;
+    private int mRetryAttempts;
+    private boolean mIsLoadingStopped;
+    private final Runnable mResumeWhenConnected = this::resumeWhenConnected;
 
     @Override
     public void onInit() {
@@ -99,6 +109,12 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     public void onPlay() {
         mBufferingDetector.onStopBuffering();
         mSabrErrorFixAttempts = 0;
+        resetRetries();
+    }
+
+    @Override
+    public void onVideoLoaded(Video item) {
+        resetRetries();
     }
 
     @Override
@@ -109,6 +125,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     @Override
     public void onNewVideo(Video item) {
         mBufferingDetector.start();
+        mIsLoadingStopped = false;
     }
 
     @Override
@@ -119,6 +136,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     @Override
     public void onEngineReleased() {
         mBufferingDetector.reset();
+        resetRetries();
     }
 
     private void runEngineErrorAction(int type, int rendererIndex, Throwable error) {
@@ -319,11 +337,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         Log.e(TAG, fullMsg);
 
         if (!Helpers.containsAny(message, "fromNullable result is null")) {
-            if (getPlayer() != null) {
-                getPlayer().setTitle(getContext().getString(R.string.msg_player_error_source));
-            } else {
-                MessageHelpers.showLongMessage(getContext(), R.string.msg_player_error_source);
-            }
+            getPlayer().setTitle(getLoadErrorTitle());
         }
 
         if (Utils.fixRetrofitErrors(getContext(), error)) {
@@ -339,8 +353,92 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             mVideoLoaderController.reloadVideo();
         } else {
             Log.e(TAG, "Probably no internet connection");
-            mVideoLoaderController.reloadVideo();
+            retryOrStop();
         }
+    }
+
+    public boolean retryStoppedLoading() {
+        if (!mIsLoadingStopped || getPlayer() == null || !getPlayer().isEngineInitialized()) {
+            return false;
+        }
+
+        resetRetries();
+        getPlayer().setTitle(getContext().getString(R.string.loading));
+        mVideoLoaderController.reloadVideo(0);
+        return true;
+    }
+
+    private void retryOrStop() {
+        String videoId = getVideo() != null ? getVideo().videoId : null;
+
+        if (!Helpers.equals(videoId, mRetryVideoId)) {
+            mRetryVideoId = videoId;
+            mRetryAttempts = 0;
+        }
+
+        if (mRetryAttempts < RETRY_DELAYS_MS.length) {
+            mVideoLoaderController.reloadVideo(RETRY_DELAYS_MS[mRetryAttempts++]);
+        } else {
+            stopLoading();
+        }
+    }
+
+    private void stopLoading() {
+        resetRetries();
+        mBufferingDetector.reset();
+        mIsLoadingStopped = true;
+
+        String title = getLoadErrorTitle();
+        getPlayer().setTitle(title);
+
+        if (!Utils.isNetworkConnected(getContext())) {
+            Utils.postDelayed(mResumeWhenConnected, CONNECTION_CHECK_INTERVAL_MS);
+        }
+
+        AppDialogPresenter dialog = getAppDialogPresenter();
+
+        if (!Utils.isAppInForegroundFixed() || getPlayer().isInPIPMode() || getPlayer().isEngineBlocked() || dialog.isDialogShown()) {
+            return;
+        }
+
+        dialog.appendStringsCategory(title, Collections.singletonList(
+                UiOptionItem.from(getContext().getString(R.string.toob_player_retry), option -> {
+                    dialog.closeDialog();
+                    retryStoppedLoading();
+                })));
+        dialog.setId(RETRY_DIALOG_ID);
+        dialog.setKicker("");
+        dialog.showDialog(title);
+    }
+
+    private void resumeWhenConnected() {
+        if (!mIsLoadingStopped || getPlayer() == null) {
+            return;
+        }
+
+        if (!Utils.isNetworkConnected(getContext())) {
+            Utils.postDelayed(mResumeWhenConnected, CONNECTION_CHECK_INTERVAL_MS);
+            return;
+        }
+
+        AppDialogPresenter dialog = getAppDialogPresenter();
+
+        if (dialog.isDialogShown() && dialog.getId() == RETRY_DIALOG_ID) {
+            dialog.closeDialog();
+        }
+
+        retryStoppedLoading();
+    }
+
+    private void resetRetries() {
+        Utils.removeCallbacks(mResumeWhenConnected);
+        mRetryAttempts = 0;
+        mIsLoadingStopped = false;
+    }
+
+    private String getLoadErrorTitle() {
+        return getContext().getString(Utils.isNetworkConnected(getContext()) ?
+                R.string.msg_player_error_source : R.string.toob_player_no_internet);
     }
 
     private void enableFasterDataSource() {

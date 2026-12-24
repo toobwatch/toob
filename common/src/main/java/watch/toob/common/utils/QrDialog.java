@@ -14,8 +14,13 @@ public class QrDialog {
     private static final int QUIET_ZONE = 4;
     private static final int SIZE_DP = 260;
     private static final int WIDTH_DP = 340;
+    private static final int CARD_PADDING_DP = 30;
 
     public static void show(Context context, String title, String text) {
+        show(context, title, text, null);
+    }
+
+    public static void show(Context context, String title, String text, String note) {
         boolean[][] matrix = QrEncoder.encode(text);
 
         if (matrix == null) {
@@ -23,13 +28,17 @@ public class QrDialog {
             return;
         }
 
-        CardDialog card = new CardDialog(context, title, WIDTH_DP, Gravity.CENTER);
+        int widthDp = SimpleEditDialog.fitWidth(context, WIDTH_DP);
+        CardDialog card = new CardDialog(context, title, widthDp, Gravity.CENTER);
         ImageView image = new ImageView(context);
-        image.setImageBitmap(toBitmap(matrix, card.dp(SIZE_DP)));
+        image.setImageBitmap(toBitmap(matrix, card.dp(Math.min(SIZE_DP, widthDp - CARD_PADDING_DP * 2))));
         FrameLayout frame = new FrameLayout(context);
         frame.addView(image, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         card.addContent(frame, 18);
+        if (note != null) {
+            card.addNote(note);
+        }
         TextView button = card.addButton(context.getString(android.R.string.ok), v -> card.getDialog().dismiss());
 
         try {

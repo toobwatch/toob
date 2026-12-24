@@ -4,10 +4,6 @@
         <item name="android:fitsSystemWindows">true</item>
         <item name="android:windowFullscreen">false</item>
     </style>
-    <style name="BehindSystemWindows" parent="TransparentStatus">
-        <item name="android:fitsSystemWindows">false</item>
-        <item name="android:windowFullscreen">false</item>
-    </style>
     <style name="TransparentStatus">
         <item name="android:windowTranslucentStatus" tools:targetApi="19">true</item>
         <item name="android:windowTranslucentNavigation" tools:targetApi="19">true</item>

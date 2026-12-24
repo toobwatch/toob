@@ -13,7 +13,7 @@ class MemoryStore : Store {
 object DataCheck {
     @JvmStatic
     fun main(args: Array<String>) = runBlocking {
-        val tube = YouTube(HttpClient(Java), MemoryStore(), "de", "DE")
+        val tube = YouTube(HttpClient(Java), MemoryStore(), "DE").apply { language = "de" }
         val home = tube.section(Section(SectionIds.HOME, "", "default", false, false))
         println("home ${home.size} rows")
         home.take(6).forEach { println("  ${it.title} (${it.items.size}) ${it.items.first()}") }

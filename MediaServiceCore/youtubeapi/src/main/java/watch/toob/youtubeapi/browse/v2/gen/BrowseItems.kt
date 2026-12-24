@@ -195,10 +195,14 @@ internal data class ReelWatchEndpoint(
     val playerParams: String?,
     val params: String?,
     val thumbnail: ThumbnailItem?,
-    val overlay: Overlay?
+    val overlay: Overlay?,
+    val adClientParams: AdClientParams?
 ) {
     data class Overlay(
         val reelPlayerOverlayRenderer: ReelPlayerOverlayRenderer?
+    )
+    data class AdClientParams(
+        val isAd: Boolean?
     )
 }
 

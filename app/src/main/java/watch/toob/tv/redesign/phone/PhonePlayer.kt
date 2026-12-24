@@ -1,6 +1,8 @@
 package watch.toob.tv.redesign.phone
 
+import android.content.Context
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -41,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,9 +51,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -66,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -82,8 +89,11 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -97,9 +107,13 @@ import watch.toob.tv.redesign.player.ToobPlayerUi
 import watch.toob.tv.redesign.ui.AppColors
 import watch.toob.tv.redesign.ui.RemoteImage
 import watch.toob.tv.redesign.ui.formatTime
+import watch.toob.tv.redesign.ui.shownTitle
 import kotlin.math.roundToInt
 
-internal class PlayerExtras(val onShare: () -> Unit, val onAsk: (Ask) -> Unit, val onSettings: () -> Unit, val data: PhoneData)
+internal class PlayerExtras(
+    val onShare: () -> Unit, val onAsk: (Ask) -> Unit, val onSettings: () -> Unit, val data: PhoneData,
+    val background: () -> Boolean, val onBackground: (Boolean) -> Unit, val saveForLater: (String?) -> Unit, val face: (String) -> String?,
+)
 
 private object PlayerGlyphs {
     private fun icon(stroke: String?, fill: String? = null, width: Float = 2f): ImageVector =
@@ -119,11 +133,7 @@ private object PlayerGlyphs {
     val down = icon("M5.5 9l6.5 6.5L18.5 9", width = 2.2f)
     val enterFull = icon("M4.4 9.4V4.4h5M19.6 9.4V4.4h-5M4.4 14.6v5h5M19.6 14.6v5h-5", width = 2.2f)
     val exitFull = icon("M9.4 4.4v5h-5M14.6 4.4v5h5M9.4 19.6v-5h-5M14.6 19.6v-5h5", width = 2.2f)
-    val quality = icon("M4 7h8.6M17.4 7H20M4 17h2.6M11.4 17H20M12.6 7a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0M6.6 17a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0", width = 1.8f)
-    val speed = icon("M4.4 17.6a8.6 8.6 0 1 1 15.2 0M12 14.4l3.8 -4.6", "M10.4 14.4a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0", width = 1.8f)
-    val loop = icon("M4 11V9.8A3.8 3.8 0 0 1 7.8 6H19.4M16.2 2.8L19.6 6l-3.4 3.2M20 13v1.2a3.8 3.8 0 0 1 -3.8 3.8H4.6M7.8 21.2L4.4 18l3.4 -3.2", width = 1.8f)
     val replay = icon("M4.6 12.4a7.6 7.6 0 1 0 2.5 -5.7M4.2 3.8v4.8h4.8", width = 2.2f)
-    val save = icon("M3.5 6.5h12M3.5 11.5h12M3.5 16.5h7M17.5 13.5v7M14 17h7", width = 1.9f)
     val minus = icon("M5 12h14", width = 2.2f)
     val plus = icon("M12 5v14M5 12h14", width = 2.2f)
     val arrow = icon(null, "M5 4.6v14.8L16 12z")
@@ -161,10 +171,19 @@ internal fun BoxScope.VideoOverlay(
     LaunchedEffect(levelToken) { if (levelToken > 0) { delay(900); level = 0 } }
     val isFull by rememberUpdatedState(full)
     val exit by rememberUpdatedState(onFull)
+    val reader = rememberScreenReader()
+    if (reader && shown) LaunchedEffect(player) {
+        while (true) {
+            delay(1_500)
+            if (state.visible) player.onTickle()
+        }
+    }
+    val controls = stringResource(R.string.toob_player_controls)
 
     Box(
         Modifier
             .fillMaxSize()
+            .semantics { contentDescription = controls; onClick { player.toggleControls(); true } }
             .pointerInput(player) {
                 fun side(x: Float) = if (x < size.width / 3f) -1 else if (x > size.width * 2f / 3f) 1 else 0
                 detectTapGestures(
@@ -214,8 +233,17 @@ internal fun BoxScope.VideoOverlay(
     SeekFeedback(seekSide, seekCount, seekToken)
 
     AnimatedVisibility(shown, Modifier.fillMaxSize(), enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) {
-        Box(Modifier.fillMaxSize().drawBehind {
-            drawRect(Brush.verticalGradient(0f to Color(0x9E000000), .3f to Color(0x33000000), .62f to Color(0x33000000), 1f to Color(0xCC000000)))
+        val upper = if (full) insets.calculateTopPadding() + 58.dp else 48.dp
+        val lower = if (full) insets.calculateBottomPadding() + 132.dp else 48.dp
+        Box(Modifier.fillMaxSize().drawWithCache {
+            val top = (upper.toPx() / size.height).coerceIn(0f, .4f)
+            val bottom = (1f - lower.toPx() / size.height).coerceIn(.6f, 1f)
+            val fade = 60.dp.toPx() / size.height
+            val shade = Brush.verticalGradient(
+                0f to Color(0xC2000000), top to Color(0xB0000000), (top + fade).coerceAtMost(.5f) to Color(0x4D000000),
+                (bottom - fade).coerceAtLeast(.5f) to Color(0x4D000000), bottom to Color(0xB0000000), 1f to Color(0xCC000000),
+            )
+            onDrawBehind { drawRect(shade) }
         })
     }
     val chrome = animateFloatAsState(if (shown && !scrubbing) 1f else 0f, tween(300), label = "chrome")
@@ -277,9 +305,22 @@ private fun IconSpot(icon: ImageVector, label: String, size: Dp, area: Dp = 44.d
 }
 
 @Composable
+private fun rememberScreenReader(): Boolean {
+    val context = LocalContext.current
+    val manager = remember { context.applicationContext.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager }
+    var on by remember { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { on = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return on
+}
+
+@Composable
 private fun CaptionsButton(on: Boolean, onClick: () -> Unit) {
     val bar = animateFloatAsState(if (on) 1f else 0f, spring(.6f, 420f), label = "cc")
-    Box(Modifier.press(.86f, onClick = onClick).size(44.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.switchable(on).press(.86f, onClick = onClick).size(44.dp), contentAlignment = Alignment.Center) {
         Glyph(PlayerGlyphs.captions, 26.dp, Color.White.copy(alpha = if (on) 1f else .62f), label = stringResource(R.string.toob_btn_subtitles))
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(20.dp, 2.5.dp).graphicsLayer { scaleX = bar.value; alpha = bar.value }.background(AppColors.Accent, CircleShape))
     }
@@ -287,27 +328,27 @@ private fun CaptionsButton(on: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun CentreRow(player: ToobPlayerUi, full: Boolean, modifier: Modifier) {
-    val state = player.state
-    val small = if (full) 38.dp else 34.dp
-    val big = if (full) 64.dp else 56.dp
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (full) 44.dp else 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.press(.86f) { player.press(PlayerButtons.PREV) }.size(60.dp, 72.dp), contentAlignment = Alignment.Center) {
-            Glyph(PhoneIcons.previous, small, label = stringResource(R.string.toob_btn_previous))
-        }
-        PlayPause(state.playing, big) { player.togglePlay() }
-        Box(Modifier.press(.86f) { player.press(PlayerButtons.NEXT) }.size(60.dp, 72.dp), contentAlignment = Alignment.Center) {
-            Glyph(PhoneIcons.next, small, label = stringResource(R.string.toob_btn_next))
-        }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (full) 64.dp else 30.dp), verticalAlignment = Alignment.CenterVertically) {
+        StepButton(LookIcons.previous, stringResource(R.string.toob_btn_previous)) { player.press(PlayerButtons.PREV) }
+        PlayPause(player.state.playing) { player.togglePlay() }
+        StepButton(LookIcons.next, stringResource(R.string.toob_btn_next)) { player.press(PlayerButtons.NEXT) }
     }
 }
 
+private val Smoke = Color(0x73000000)
+
 @Composable
-private fun PlayPause(playing: Boolean, size: Dp, onClick: () -> Unit) {
+private fun StepButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.press(.86f, onClick = onClick).size(52.dp).background(Smoke, CircleShape), contentAlignment = Alignment.Center) { Glyph(icon, 30.dp, label = label) }
+}
+
+@Composable
+private fun PlayPause(playing: Boolean, onClick: () -> Unit) {
     val p = animateFloatAsState(if (playing) 1f else 0f, tween(260, easing = Ease), label = "pp")
     val label = stringResource(if (playing) R.string.toob_btn_pause else R.string.toob_btn_play)
-    Box(Modifier.press(.88f, onClick = onClick).size(size + 20.dp), contentAlignment = Alignment.Center) {
-        Glyph(PlayerGlyphs.play, size, Color.White, Modifier.graphicsLayer { alpha = 1f - p.value; val s = 1f - .35f * p.value; scaleX = s; scaleY = s; rotationZ = -90f * p.value }, label = if (!playing) label else null)
-        Glyph(PlayerGlyphs.pause, size, Color.White, Modifier.graphicsLayer { alpha = p.value; val s = .65f + .35f * p.value; scaleX = s; scaleY = s; rotationZ = 90f * (1f - p.value) }, label = if (playing) label else null)
+    Box(Modifier.press(.88f, onClick = onClick).size(68.dp).background(Smoke, CircleShape), contentAlignment = Alignment.Center) {
+        Glyph(PlayerGlyphs.play, 40.dp, Color.White, Modifier.graphicsLayer { alpha = 1f - p.value; val s = 1f - .35f * p.value; scaleX = s; scaleY = s; rotationZ = -90f * p.value }, label = if (!playing) label else null)
+        Glyph(PlayerGlyphs.pause, 40.dp, Color.White, Modifier.graphicsLayer { alpha = p.value; val s = .65f + .35f * p.value; scaleX = s; scaleY = s; rotationZ = 90f * (1f - p.value) }, label = if (playing) label else null)
     }
 }
 
@@ -335,6 +376,7 @@ private fun PlayerLine(player: ToobPlayerUi, full: Boolean, shown: Boolean, modi
     val state = player.state
     val scrubbing = state.scrubMs >= 0
     val thick = animateFloatAsState(if (scrubbing) 1.9f else if (shown) 1f else .72f, spring(.7f, 500f), label = "thick")
+    val position = stringResource(R.string.toob_player_position)
     val knob = animateFloatAsState(if (scrubbing) 1.55f else if (shown) 1f else 0f, spring(.55f, 420f), label = "knob")
     val density = LocalDensity.current
     BoxWithConstraints(modifier.height(30.dp)) {
@@ -343,6 +385,7 @@ private fun PlayerLine(player: ToobPlayerUi, full: Boolean, shown: Boolean, modi
         Box(
             Modifier
                 .fillMaxSize()
+                .then(if (state.durationMs > 0) Modifier.slider(position, { state.positionMs / state.durationMs.coerceAtLeast(1L).toFloat() }) { player.scrubTo(it); player.finishScrub() } else Modifier)
                 .pointerInput(player) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -415,8 +458,13 @@ private fun BoxScope.ScrubPreview(state: PlayerUiState, full: Boolean, widthPx: 
         if (state.hasThumbnails && bitmap != null) {
             Image(bitmap, null, Modifier.size(w, h).clip(RoundedCornerShape(9.dp)).border(1.5.dp, Color.White, RoundedCornerShape(9.dp)), contentScale = ContentScale.Crop)
         }
-        Txt(formatTime(at / 1000), 13f, Modifier.padding(top = 5.dp), weight = 700, tabular = true, shadow = true)
-        if (!chapter.isNullOrBlank()) Txt(chapter, 11.5f, color = Color.White.copy(alpha = .85f), align = TextAlign.Center, shadow = true)
+        Column(
+            Modifier.padding(top = 5.dp).background(Color(0xD9141418), RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Txt(formatTime(at / 1000), 13f, weight = 700, tabular = true)
+            if (!chapter.isNullOrBlank()) Txt(chapter, 11.5f, color = Color.White.copy(alpha = .85f), align = TextAlign.Center)
+        }
     }
 }
 
@@ -491,8 +539,6 @@ private fun LevelBar(shown: Boolean, icon: ImageVector, value: Float, modifier: 
 @Composable
 private fun FullActions(player: ToobPlayerUi, shown: Boolean, insets: PaddingValues, modifier: Modifier, extras: PlayerExtras) {
     val state = player.state
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val signedIn = extras.data.isSignedIn
     AnimatedVisibility(
         shown && state.scrubMs < 0, modifier.fillMaxWidth(),
@@ -501,35 +547,15 @@ private fun FullActions(player: ToobPlayerUi, shown: Boolean, insets: PaddingVal
         val fill = Color.White.copy(alpha = .16f)
         LazyRow(
             Modifier.fillMaxWidth().padding(bottom = insets.calculateBottomPadding() + 18.dp),
-            contentPadding = PaddingValues(start = insets.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + 40.dp, end = 32.dp),
+            contentPadding = PaddingValues(start = insets.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + 32.dp, end = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
-                Row(Modifier.height(40.dp).background(fill, CircleShape), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.press(.94f) { if (!signedIn) extras.onAsk(Ask.LIKE) else player.pressMeta(1) }.fillMaxHeight().padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Glyph(PhoneIcons.like, 19.dp, if (state.liked && signedIn) AppColors.Accent else Color.White)
-                        if (state.likeCount.any(Char::isDigit)) Txt(state.likeCount, 14f, weight = 600, tabular = true)
-                    }
-                    Box(Modifier.size(1.dp, 22.dp).background(Color.White.copy(alpha = .2f)))
-                    Box(Modifier.press(.94f) { if (!signedIn) extras.onAsk(Ask.DISLIKE) else player.pressMeta(2) }.fillMaxHeight().padding(start = 12.dp, end = 14.dp), contentAlignment = Alignment.Center) {
-                        Glyph(PhoneIcons.dislike, 19.dp, if (state.disliked && signedIn) AppColors.Accent else Color.White)
-                    }
-                }
-            }
-            if (state.hasComments) item { Pill(stringResource(R.string.toob_comments_pill), PhoneIcons.comment, height = 40.dp, fill = fill) { player.pressMeta(3) } }
-            item {
-                val saved = stringResource(R.string.toob_saved)
-                val failed = stringResource(R.string.toob_try_again_later)
-                Pill(stringResource(R.string.toob_watch_later), PlayerGlyphs.save, height = 40.dp, fill = fill) {
-                    val id = player.videoId
-                    if (!signedIn) extras.onAsk(Ask.LATER) else if (id != null) scope.launch {
-                        val ok = runCatching { extras.data.watchLater(id) }.isSuccess
-                        android.widget.Toast.makeText(context, if (ok) saved else failed, android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-            item { Pill(stringResource(R.string.toob_more_share), PhoneIcons.share, height = 40.dp, fill = fill, onClick = extras.onShare) }
-            item { RoundButton(PhoneIcons.dots, stringResource(R.string.toob_btn_more), 40.dp, 19.dp, fill = fill) { player.press(PlayerButtons.MORE) } }
+            item { RatePill(state.likeCount, state.liked && signedIn, state.disliked && signedIn, fill, 38.dp, { if (!signedIn) extras.onAsk(Ask.LIKE) else player.pressMeta(1) }) { if (!signedIn) extras.onAsk(Ask.DISLIKE) else player.pressMeta(2) } }
+            if (state.hasComments) item { Pill(stringResource(R.string.toob_comments_pill), PhoneIcons.comment, height = 38.dp, fill = fill) { player.pressMeta(3) } }
+            item { Pill(stringResource(R.string.toob_watch_later), PhoneIcons.clock, height = 38.dp, fill = fill) { extras.saveForLater(player.videoId) } }
+            item { Pill(stringResource(R.string.toob_more_share), LookIcons.share, height = 38.dp, fill = fill, onClick = extras.onShare) }
+            item { BackgroundPill(extras.background(), state.playing, 38.dp, fill) { extras.onBackground(!extras.background()) } }
+            item { RoundButton(PhoneIcons.dots, stringResource(R.string.toob_btn_more), 38.dp, 19.dp, fill = fill) { player.press(PlayerButtons.MORE) } }
         }
     }
 }
@@ -578,16 +604,16 @@ private fun BoxScope.EndScreen(player: ToobPlayerUi, full: Boolean, insets: Padd
                         }
                     }
                     Column(Modifier.weight(1f, fill = false)) {
-                        Txt(next.title, 14f, weight = 700, lines = 2, line = 1.25f)
+                        Txt(shownTitle(next.titleId, next.title), 14f, weight = 700, lines = 2, line = 1.25f)
                         if (next.channel.isNotBlank()) Txt(next.channel, 12f, Modifier.padding(top = 2.dp), color = Dim)
                     }
                 }
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RoundButton(PlayerGlyphs.replay, stringResource(R.string.toob_replay), 36.dp, 18.dp, fill = Color.White.copy(alpha = .16f)) { player.replay() }
-                    Box(Modifier.press(.94f) { player.stayHere() }.height(36.dp).background(Color.White.copy(alpha = .16f), CircleShape).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.press(.94f) { player.stayHere() }.heightIn(min = 36.dp).background(Color.White.copy(alpha = .16f), CircleShape).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                         Txt(stringResource(R.string.toob_cancel), 14f, weight = 700)
                     }
-                    Box(Modifier.press(.94f) { player.playNext() }.height(36.dp).background(Color.White, CircleShape).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.press(.94f) { player.playNext() }.heightIn(min = 36.dp).background(Color.White, CircleShape).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                         Txt(stringResource(R.string.toob_play_now), 14f, weight = 700, color = Ink)
                     }
                 }
@@ -605,7 +631,7 @@ private fun speedName(value: Float, normal: String): String {
 }
 
 @Composable
-internal fun PlayerSettingsSheet(open: Boolean, player: ToobPlayerUi?, wide: Boolean, foot: Dp, onClose: () -> Unit) {
+internal fun PlayerSettingsSheet(open: Boolean, player: ToobPlayerUi?, wide: Boolean, foot: Dp, extras: PlayerExtras, onClose: () -> Unit) {
     var page by remember { mutableIntStateOf(0) }
     LaunchedEffect(open) { if (open) page = 0 }
     val scope = rememberCoroutineScope()
@@ -613,31 +639,22 @@ internal fun PlayerSettingsSheet(open: Boolean, player: ToobPlayerUi?, wide: Boo
         onClose()
         scope.launch { delay(220); action() }
     }
-    Sheet(open && player != null, wide, foot, tall = false, onClose = onClose) {
+    val state = player?.state
+    val image = state?.thumbnailUrls?.firstOrNull()
+    val tint = rememberTint(image)
+    Sheet(open && player != null, wide, foot, tall = false, glow = tint, onClose = onClose, head = { if (page == 0 && state != null) VideoHeader(state.title, state.channel, state.thumbnailUrls.lastOrNull(), tint, Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp)) }) {
         val p = player ?: return@Sheet
         AnimatedContent(page, transitionSpec = { (fadeIn(tween(250)) + slideInHorizontally(spring(.8f, 380f)) { if (targetState > initialState) it / 14 else -it / 14 }) togetherWith fadeOut(tween(120)) }, label = "playerSettings") { shownPage ->
-            if (shownPage == 0) Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                if (wide) Txt(stringResource(R.string.toob_tab_settings), 18f, Modifier.padding(start = 20.dp, bottom = 8.dp), weight = 800)
+            if (shownPage == 0) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, bottom = 22.dp)) {
                 val normal = stringResource(R.string.toob_speed_normal)
-                SettingRow(PlayerGlyphs.quality, stringResource(R.string.toob_btn_quality), p.state.qualityLabel) { later { p.press(PlayerButtons.QUALITY) } }
-                SettingRow(PlayerGlyphs.speed, stringResource(R.string.toob_speed_title), speedName(p.speed, normal)) { page = 1 }
-                SettingRow(PlayerGlyphs.captions, stringResource(R.string.toob_btn_subtitles), stringResource(if (p.state.subtitlesOn) R.string.toob_on else R.string.toob_off)) { later { p.press(PlayerButtons.CC) } }
+                BackgroundCard(extras.background(), p.state.playing) { extras.onBackground(!extras.background()) }
+                SheetRow(Color(0xFF2563EB), LookIcons.quality, stringResource(R.string.toob_btn_quality), value = p.state.qualityLabel, index = 1) { later { p.press(PlayerButtons.QUALITY) } }
+                SheetRow(Color(0xFFD97706), LookIcons.speed, stringResource(R.string.toob_speed_title), value = speedName(p.speed, normal), index = 2) { page = 1 }
+                SheetRow(Color(0xFF0D9488), PlayerGlyphs.captions, stringResource(R.string.toob_btn_subtitles), value = stringResource(if (p.state.subtitlesOn) R.string.toob_on else R.string.toob_off), index = 3) { later { p.press(PlayerButtons.CC) } }
                 var loop by remember { mutableStateOf(p.looping) }
-                SettingRow(PlayerGlyphs.loop, stringResource(R.string.toob_loop), null, toggle = loop) { loop = !loop; p.setLooping(loop) }
-                SettingRow(PhoneIcons.dots, stringResource(R.string.toob_more_options), null) { later { p.press(PlayerButtons.MORE) } }
+                SheetRow(Color(0xFF7C3AED), LookIcons.loop, stringResource(R.string.toob_loop), toggle = loop, index = 4) { loop = !loop; p.setLooping(loop) }
+                SheetRow(Color(0xFF64748B), PhoneIcons.dots, stringResource(R.string.toob_more_options), index = 5) { later { p.press(PlayerButtons.MORE) } }
             } else SpeedPage(p) { page = 0 }
-        }
-    }
-}
-
-@Composable
-private fun SettingRow(icon: ImageVector, label: String, value: String?, toggle: Boolean? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().press(.985f, onClick = onClick).height(56.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Glyph(icon, 24.dp)
-        Txt(label, 15f, Modifier.weight(1f).padding(start = 16.dp), weight = 600)
-        if (toggle != null) Toggle(toggle) else {
-            if (!value.isNullOrBlank()) Txt(value, 14f, Modifier.padding(start = 8.dp).widthIn(max = 150.dp), color = Dim)
-            Glyph(PhoneIcons.right, 20.dp, Color.White.copy(alpha = .5f), Modifier.padding(start = 6.dp))
         }
     }
 }
@@ -650,23 +667,23 @@ private fun SpeedPage(player: ToobPlayerUi, onBack: () -> Unit) {
         player.setSpeed(value)
     }
     val normal = stringResource(R.string.toob_speed_normal)
-    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconSpot(PhoneIcons.left, stringResource(R.string.toob_back), 24.dp, onClick = onBack)
             Txt(stringResource(R.string.toob_speed_title), 16f, Modifier.padding(start = 6.dp), weight = 700)
         }
         Txt(speedName(value, normal).let { if (it == normal) "1×" else it }, 30f, Modifier.fillMaxWidth().padding(top = 2.dp), weight = 800, align = TextAlign.Center, tabular = true)
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(PlayerGlyphs.minus, "-", 44.dp, 20.dp, fill = Color(0xFF2C2C2E)) { set(value - .05f) }
+            RoundButton(PlayerGlyphs.minus, "-", 44.dp, 20.dp, fill = Color.White.copy(alpha = .1f)) { set(value - .05f) }
             SpeedSlider(value, Modifier.weight(1f).padding(horizontal = 14.dp)) { set(it) }
-            RoundButton(PlayerGlyphs.plus, "+", 44.dp, 20.dp, fill = Color(0xFF2C2C2E)) { set(value + .05f) }
+            RoundButton(PlayerGlyphs.plus, "+", 44.dp, 20.dp, fill = Color.White.copy(alpha = .1f)) { set(value + .05f) }
         }
         Speeds.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { s ->
                     val on = kotlin.math.abs(s - value) < .001f
                     Box(
-                        Modifier.weight(1f).press(.94f) { set(s) }.height(40.dp).background(if (on) Color.White else Color(0xFF2C2C2E), CircleShape),
+                        Modifier.weight(1f).press(.94f) { set(s) }.semantics { selected = on }.heightIn(min = 40.dp).background(if (on) Color.White else Color.White.copy(alpha = .1f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) { Txt(speedName(s, normal), 13.5f, weight = 700, color = if (on) Ink else Color.White, tabular = true) }
                 }
@@ -681,6 +698,7 @@ private fun SpeedSlider(value: Float, modifier: Modifier, onChange: (Float) -> U
     Box(
         modifier
             .height(44.dp)
+            .slider(stringResource(R.string.toob_speed_title), { (value - .25f) / 1.75f }) { change(.25f + 1.75f * it) }
             .pointerInput(Unit) {
                 fun at(x: Float) = .25f + 1.75f * (x / size.width).coerceIn(0f, 1f)
                 awaitEachGesture {

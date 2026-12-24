@@ -17,6 +17,7 @@ import watch.toob.youtubeapi.app.models.cached.ClientDataCached;
 import watch.toob.youtubeapi.app.playerdata.PlayerExtractorCache;
 import watch.toob.youtubeapi.app.potokencloud.PoTokenResponse;
 import watch.toob.youtubeapi.lounge.models.bind.ScreenIdV2;
+import watch.toob.youtubeapi.service.YouTubeSignInService;
 import watch.toob.youtubeapi.videoinfo.models.TranslationLanguage;
 
 import java.util.ArrayList;
@@ -51,6 +52,7 @@ public class MediaServiceData {
     public static final int CONTENT_SHORTS_ALL = CONTENT_SHORTS_HOME | CONTENT_SHORTS_SEARCH
             | CONTENT_SHORTS_SUBSCRIPTIONS | CONTENT_SHORTS_HISTORY | CONTENT_SHORTS_TRENDING
             | CONTENT_SHORTS_CHANNEL | CONTENT_SHORTS_NEWS;
+    private static final int CONTENT_SHORTS_DEFAULT = CONTENT_SHORTS_SUBSCRIPTIONS | CONTENT_SHORTS_HISTORY | CONTENT_SHORTS_NEWS;
     private static MediaServiceData sInstance;
     private ScreenIdV2 mScreenId;
     private String mDeviceId;
@@ -75,6 +77,8 @@ public class MediaServiceData {
     private String mKeptTvPoToken;
     private String mSubtitleLocale;
     private List<TranslationLanguage> mSubtitleLanguages;
+    private int mShortsBeforeHideAll;
+    private boolean mIsSubscriptionShortsChosen;
 
     private static class MediaServiceCache extends SharedPreferencesBase {
         private static final String PREF_NAME = MediaServiceCache.class.getSimpleName();
@@ -202,14 +206,37 @@ public class MediaServiceData {
     }
 
     public boolean isContentHidden(int content) {
+        if (content == CONTENT_SHORTS_SUBSCRIPTIONS && !mIsSubscriptionShortsChosen && !isContentHidden(CONTENT_SHORTS_ALL)
+                && !YouTubeSignInService.instance().isSigned()) {
+            return false;
+        }
+
         return (mHiddenContent & content) == content;
     }
 
     public void setContentHidden(int content, boolean hide) {
-        if (hide) {
-            mHiddenContent |= content;
+        if (content == CONTENT_SHORTS_ALL) {
+            if (hide == isContentHidden(CONTENT_SHORTS_ALL)) {
+                return;
+            }
+
+            if (hide) {
+                mShortsBeforeHideAll = mHiddenContent & CONTENT_SHORTS_ALL;
+                mHiddenContent |= CONTENT_SHORTS_ALL;
+            } else {
+                mHiddenContent = mHiddenContent & ~CONTENT_SHORTS_ALL | mShortsBeforeHideAll & CONTENT_SHORTS_ALL;
+                mShortsBeforeHideAll = CONTENT_SHORTS_DEFAULT;
+            }
         } else {
-            mHiddenContent &= ~content;
+            if (hide) {
+                mHiddenContent |= content;
+            } else {
+                mHiddenContent &= ~content;
+            }
+
+            if (content == CONTENT_SHORTS_SUBSCRIPTIONS) {
+                mIsSubscriptionShortsChosen = true;
+            }
         }
 
         persistData();
@@ -351,8 +378,16 @@ public class MediaServiceData {
         mFailedAppInfo = Helpers.parseItem(split, 24, AppInfoCached::fromString);
         mIsLegacyUIEnabled = Helpers.parseBoolean(split, 25);
         mIsSabrLiveEnabled = Helpers.parseBoolean(split, 26);
-        mKeptAuthHeader = Helpers.parseStr(split, 27);
-        mKeptTvPoToken = Helpers.parseStr(split, 28);
+        mShortsBeforeHideAll = Helpers.parseInt(split, 29, CONTENT_SHORTS_DEFAULT);
+        mIsSubscriptionShortsChosen = Helpers.parseBoolean(split, 30);
+
+        String[] keptTokens = Helpers.splitData(mGlobalPrefs.getKeptTokensData());
+        mKeptAuthHeader = Helpers.parseStr(keptTokens, 0, Helpers.parseStr(split, 27));
+        mKeptTvPoToken = Helpers.parseStr(keptTokens, 1, Helpers.parseStr(split, 28));
+
+        if (Helpers.parseStr(split, 27) != null || Helpers.parseStr(split, 28) != null) {
+            persistData();
+        }
 
         boolean isAppUpdated = mOldAppVersion != null && !Helpers.equals(mOldAppVersion, appVersion);
 
@@ -385,7 +420,8 @@ public class MediaServiceData {
                         null, mEnabledFormats, null, null, mPoToken, mAppInfo,
                         null, mClientData, mHiddenContent, mIsMoreSubtitlesUnlocked,
                         null, mVisitorCookie, null, null, mFailedAppInfo, mIsLegacyUIEnabled,
-                        mIsSabrLiveEnabled, mKeptAuthHeader, mKeptTvPoToken));
+                        mIsSabrLiveEnabled, null, null, mShortsBeforeHideAll, mIsSubscriptionShortsChosen));
+        mGlobalPrefs.setKeptTokensData(Helpers.mergeData(mKeptAuthHeader, mKeptTvPoToken));
     }
 
     private void persistCachedDataInt() {
@@ -405,10 +441,16 @@ public class MediaServiceData {
         mPersistAction = RxHelper.runAsync(() -> { persistDataInt(); persistCachedDataInt(); });
     }
 
+    public void persistAndWait() {
+        RxHelper.disposeActions(mPersistAction);
+        persistDataInt();
+        persistCachedDataInt();
+    }
+
     private void persistData() {
         RxHelper.disposeActions(mPersistAction);
 
-        mPersistAction = RxHelper.runAsync(() -> { persistDataInt(); persistCachedDataInt(); }, 5_000);
+        mPersistAction = RxHelper.runAsync(() -> { persistDataInt(); persistCachedDataInt(); }, 500);
     }
 
     private void resetSensitiveData() {

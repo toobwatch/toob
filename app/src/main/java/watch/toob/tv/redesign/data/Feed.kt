@@ -2,6 +2,8 @@ package watch.toob.tv.redesign.data
 
 import kotlinx.coroutines.flow.Flow
 
+enum class CardKind { VIDEO, CHANNEL, PLAYLIST }
+
 data class VideoCard(
     val key: String,
     val videoId: String,
@@ -15,7 +17,10 @@ data class VideoCard(
     val isLive: Boolean,
     val short: Boolean = false,
     val browseId: String? = null,
-)
+    val kind: CardKind = CardKind.VIDEO,
+) {
+    val contentId: String get() = browseId?.takeUnless { it == "channel" || it == "playlist" || it.startsWith("UC") } ?: videoId
+}
 
 data class FeedRow(
     val key: String,

@@ -6,6 +6,7 @@ import watch.toob.sharedutils.mylogger.Log;
 import watch.toob.common.R;
 import watch.toob.common.app.models.data.Playlist;
 import watch.toob.common.app.models.data.Video;
+import watch.toob.common.app.models.local.LocalHistory;
 import watch.toob.common.app.models.playback.BasePlayerController;
 import watch.toob.common.app.models.playback.manager.PlayerUI;
 import watch.toob.common.app.models.playback.service.VideoStateService.State;
@@ -24,7 +25,6 @@ public class VideoStateController extends BasePlayerController {
     private static final String TAG = VideoStateController.class.getSimpleName();
     private static final long MUSIC_VIDEO_MAX_DURATION_MS = 6 * 60 * 1000;
     private static final long NEAR_LIVE_EDGE_MS = 60_000;
-    private static final long DEFAULT_LIVE_BUFFER_MS = 60_000;
     private static final long OFFICIAL_LIVE_BUFFER_MS = 15_000;
     private static final long LIVE_BUFFER_MS = OFFICIAL_LIVE_BUFFER_MS;
     private static final long SHORT_LIVE_BUFFER_MS = 0;
@@ -40,6 +40,7 @@ public class VideoStateController extends BasePlayerController {
     @Nullable
     private Boolean mRestoreLiveEdge;
     private long mSleepTimerStartMs;
+    private boolean mIsPositionRestored;
 
     @Override
     public void onInit() {
@@ -122,7 +123,22 @@ public class VideoStateController extends BasePlayerController {
         if (getPlayer().containsMedia()) {
             setPlayEnabled(getPlayer().getPlayWhenReady());
             saveState();
+            getStateService().persistNow();
         }
+    }
+
+    @Override
+    public void onViewPaused() {
+        if (getPlayer() == null || !getPlayer().containsMedia() || isMutedEmbed() || getAppDialogPresenter().isDialogShown()) {
+            return;
+        }
+
+        if (getPlayer().getDurationMs() <= 0 || getPlayer().getPositionMs() <= 1_000) {
+            return;
+        }
+
+        savePosition();
+        getStateService().persistNow();
     }
 
     @Override
@@ -159,7 +175,7 @@ public class VideoStateController extends BasePlayerController {
         if (sleepHours > 0 && System.currentTimeMillis() - mSleepTimerStartMs > sleepHours * 60 * 60 * 1_000) {
             getPlayer().setPlayWhenReady(false);
             getPlayer().setTitle(getContext().getString(R.string.player_sleep_timer)
-                    + " (" + getContext().getResources().getQuantityString(R.plurals.hours, (int) sleepHours, Helpers.toString(sleepHours)) + ")");
+                    + " (" + AppDialogUtil.formatQuantity(getContext(), R.plurals.hours, sleepHours) + ")");
             getPlayer().showOverlay(true);
             Helpers.enableScreensaver(getActivity());
         }
@@ -197,6 +213,7 @@ public class VideoStateController extends BasePlayerController {
     public void onVideoLoaded(Video item) {
 
         restoreState();
+        mIsPositionRestored = true;
     }
 
     @Override
@@ -240,6 +257,7 @@ public class VideoStateController extends BasePlayerController {
 
     @Override
     public void onSourceChanged(Video item) {
+        mIsPositionRestored = false;
         restoreFormats();
     }
 
@@ -450,6 +468,11 @@ public class VideoStateController extends BasePlayerController {
 
         long durationMs = getPlayer().getDurationMs();
         long positionMs = getPlayer().getPositionMs();
+
+        if (!video.isLive && (durationMs <= 0 || !mIsPositionRestored && positionMs <= 1_000)) {
+            return;
+        }
+
         long remainsMs = durationMs - positionMs;
         boolean isPositionActual = remainsMs > 1_000;
         boolean isLiveBroken = video.isLive && durationMs <= 30_000;
@@ -463,6 +486,10 @@ public class VideoStateController extends BasePlayerController {
         }
 
         Playlist.instance().sync(video);
+
+        if (!isBeginEmbed() && isHistoryAllowed(video)) {
+            LocalHistory.record(video, isPositionActual ? positionMs : durationMs, durationMs);
+        }
     }
 
     private void restorePosition() {
@@ -502,13 +529,17 @@ public class VideoStateController extends BasePlayerController {
     private void updateHistory() {
         Video video = getVideo();
 
-        if (video == null || mIncognito || getPlayer() == null || !getPlayer().containsMedia()
-                || (video.isRemote && getRemoteControlData().isRemoteHistoryDisabled())
-                || getGeneralData().getHistoryState() == GeneralData.HISTORY_DISABLED) {
+        if (!isHistoryAllowed(video)) {
             return;
         }
 
         MediaServiceManager.instance().updateHistory(video, Math.max(getPlayer().getPositionMs(), 3_000));
+    }
+
+    private boolean isHistoryAllowed(Video video) {
+        return video != null && !mIncognito && getPlayer() != null && getPlayer().containsMedia()
+                && !(video.isRemote && getRemoteControlData().isRemoteHistoryDisabled())
+                && getGeneralData().getHistoryState() != GeneralData.HISTORY_DISABLED;
     }
 
     private void restorePendingPosition() {

@@ -62,7 +62,7 @@ public class SponsorBlockSettingsPresenter extends BasePresenter<Void> {
         final String channelId = video != null ? video.channelId : null;
         boolean isChannelExcluded = mSponsorBlockData.isChannelExcluded(channelId);
 
-        OptionItem sponsorBlockOption = UiOptionItem.from(getContext().getString(R.string.enable) + " SponsorBlock",
+        OptionItem sponsorBlockOption = UiOptionItem.from(getContext().getString(R.string.toob_sponsorblock_enable),
                 option -> {
                     mSponsorBlockData.setSponsorBlockEnabled(option.isSelected());
                     mSponsorBlockData.stopExcludingChannel(channelId);
@@ -133,10 +133,10 @@ public class SponsorBlockSettingsPresenter extends BasePresenter<Void> {
 
     private void appendLinks(AppDialogPresenter settingsPresenter) {
         OptionItem statsCheckOption = UiOptionItem.from(getContext().getString(R.string.content_block_status),
-                option -> Utils.openLink(getContext(), getContext().getString(R.string.content_block_status_url)));
+                option -> AppDialogUtil.showLinkDialog(getContext(), getContext().getString(R.string.content_block_status), getContext().getString(R.string.content_block_status_url)));
 
         OptionItem webSiteOption = UiOptionItem.from(getContext().getString(R.string.about_sponsorblock),
-                option -> Utils.openLink(getContext(), getContext().getString(R.string.content_block_provider_url)));
+                option -> AppDialogUtil.showLinkDialog(getContext(), getContext().getString(R.string.about_sponsorblock), getContext().getString(R.string.content_block_provider_url)));
 
         settingsPresenter.appendSingleButton(statsCheckOption);
         settingsPresenter.appendSingleButton(webSiteOption);

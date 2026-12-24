@@ -12,7 +12,6 @@ import watch.toob.common.app.models.playback.ui.UiOptionItem;
 import watch.toob.common.app.presenters.AddDevicePresenter;
 import watch.toob.common.app.presenters.AppDialogPresenter;
 import watch.toob.common.app.presenters.base.BasePresenter;
-import watch.toob.common.misc.MotherActivity;
 import watch.toob.common.prefs.RemoteControlData;
 import watch.toob.sharedutils.rx.RxHelper;
 import watch.toob.common.utils.AppDialogUtil;
@@ -67,6 +66,7 @@ public class RemoteControlSettingsPresenter extends BasePresenter<Void> {
 
     private void appendDeviceLinkSwitch(AppDialogPresenter settingsPresenter) {
         settingsPresenter.appendSingleSwitch(UiOptionItem.from(getContext().getString(R.string.settings_remote_control), optionItem -> {
+            AddDevicePresenter.endTrial();
             mRemoteControlData.enableDeviceLink(optionItem.isSelected());
             Utils.updateRemoteControlService(getContext());
 
@@ -95,25 +95,7 @@ public class RemoteControlSettingsPresenter extends BasePresenter<Void> {
 
     private void appendAddDeviceButton(AppDialogPresenter settingsPresenter) {
         settingsPresenter.appendSingleButton(UiOptionItem.from(
-                getContext().getString(R.string.dialog_add_device), option -> {
-                    mRemoteControlData.enableDeviceLink(true);
-                    Utils.updateRemoteControlService(getContext());
-
-                    if (!PermissionHelpers.hasOverlayPermissions(getContext())) {
-                        AppDialogUtil.showConfirmationDialog(
-                                getContext(), getContext().getString(R.string.remote_control_permission), () -> {
-                                    PermissionHelpers.verifyOverlayPermissions(getContext());
-                                    if (getContext() instanceof MotherActivity) {
-                                        ((MotherActivity) getContext()).addOnResult(
-                                                (request, response, data) -> AddDevicePresenter.instance(getContext()).start()
-                                        );
-                                    }
-                                }, () -> AddDevicePresenter.instance(getContext()).start()
-                        );
-                    } else {
-                        AddDevicePresenter.instance(getContext()).start();
-                    }
-                }));
+                getContext().getString(R.string.dialog_add_device), option -> AddDevicePresenter.instance(getContext()).start()));
     }
 
     private void appendRemoveAllDevicesButton(AppDialogPresenter settingsPresenter) {

@@ -1,5 +1,6 @@
 package watch.toob.common.utils;
 
+import android.app.SearchManager;
 import android.content.Intent;
 import android.net.Uri;
 
@@ -24,13 +25,21 @@ public class IntentExtractor {
     private static final String CHANNEL_KEY = "channel";
     private static final String USER_KEY = "user";
     private static final String CHANNEL_ALT_KEY = "c";
-    private static final String USER_URL = "/user/";
     private static final String SUBSCRIPTIONS_URL = "https://www.youtube.com/tv#/zylon-surface?c=FEsubscriptions";
     private static final String HISTORY_URL = "https://www.youtube.com/tv#/zylon-surface?c=FEmy_youtube";
     private static final String RECOMMENDED_URL = "https://www.youtube.com/tv#/zylon-surface?c=default";
     private static final String PLAYLIST_KEY = "list";
     private static final String VND_SCHEME = "vnd.youtube";
     private static final Pattern timePattern = Pattern.compile("(\\d+)([A-Za-z]{0,2})");
+    private static final Pattern youTubeLinkPattern =
+            Pattern.compile("(?:https?://)?(?:[a-z0-9-]+\\.)*(?:youtube\\.com|youtu\\.be)/[^\\s<>\"]+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern linkPattern =
+            Pattern.compile("(?:https?|youtube|vnd\\.youtube)://[^\\s<>\"]+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern linkTailPattern = Pattern.compile("[.,;:!?)\\]'*\u2026\u00bb\u201c\u201d]+$");
+    private static final String PLAY_FROM_SEARCH_ACTION = "android.media.action.MEDIA_PLAY_FROM_SEARCH";
+    private static final String SEARCH_ACTION = "com.google.android.gms.actions.SEARCH_ACTION";
+    private static final int MAX_SEARCH_LENGTH = 80;
+    private static final Pattern plainVideoIdPattern = Pattern.compile("(?=.*[\\d_-])[\\w-]{11}");
     private static final Pattern voiceQueryPattern = Pattern.compile(":\\{\"query\":\"([^\"]*)\"");
 
     public static String extractVideoId(Intent intent) {
@@ -44,11 +53,10 @@ public class IntentExtractor {
             return null;
         }
 
-        UrlQueryString parser = UrlQueryStringFactory.parse(uri);
-        String videoId = parser.get(VIDEO_ID_KEY);
+        String videoId = getParam(uri, VIDEO_ID_KEY);
 
         if (videoId == null) {
-            String idList = parser.get(VIDEO_ID_LIST_KEY);
+            String idList = getParam(uri, VIDEO_ID_LIST_KEY);
 
             if (idList != null) {
                 videoId = idList.split(",")[0];
@@ -67,33 +75,68 @@ public class IntentExtractor {
     }
 
     public static String extractSearchText(Intent intent) {
+        String spokenText = extractSpokenText(intent);
+
+        if (spokenText != null) {
+            return spokenText;
+        }
+
         if (isEmptyIntent(intent)) {
             return null;
         }
 
-        String voiceQuery = extractVoiceQuery(extractUri(intent));
+        Uri uri = extractUri(intent);
+        String voiceQuery = extractVoiceQuery(uri);
 
         if (voiceQuery != null) {
             return voiceQuery;
         }
 
-        UrlQueryString parser;
-        try {
-            parser = UrlQueryStringFactory.parse(extractUri(intent));
-        } catch (IllegalArgumentException e) {
-            e.printStackTrace();
-            return null;
-        }
-
         for (String searchKey : SEARCH_KEYS) {
-            String searchText = parser.get(searchKey);
+            String searchText = getParam(uri, searchKey);
 
             if (searchText != null) {
                 return searchText;
             }
         }
 
-        return null;
+        return extractSharedText(intent);
+    }
+
+    private static String extractSpokenText(Intent intent) {
+        if (intent == null || intent.getData() != null || !Helpers.equalsAny(intent.getAction(), PLAY_FROM_SEARCH_ACTION, SEARCH_ACTION)) {
+            return null;
+        }
+
+        return cleanText(intent.getStringExtra(SearchManager.QUERY));
+    }
+
+    private static String extractSharedText(Intent intent) {
+        if (!Intent.ACTION_SEND.equals(intent.getAction()) || intent.getData() != null) {
+            return null;
+        }
+
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+
+        if (text == null || youTubeLinkPattern.matcher(text).find() || linkPattern.matcher(text).find() || plainVideoIdPattern.matcher(text.toString().trim()).matches()) {
+            return null;
+        }
+
+        return cleanText(text.toString());
+    }
+
+    private static String cleanText(String text) {
+        if (text == null) {
+            return null;
+        }
+
+        String result = text.trim().replaceAll("\\s+", " ");
+
+        if (result.length() > MAX_SEARCH_LENGTH) {
+            result = result.substring(0, MAX_SEARCH_LENGTH).trim();
+        }
+
+        return result.isEmpty() ? null : result;
     }
 
     public static String extractChannelId(Intent intent) {
@@ -102,15 +145,13 @@ public class IntentExtractor {
         }
 
         Uri url = extractUri(intent);
-        UrlQueryString parser = UrlQueryStringFactory.parse(url);
-
-        String channelId = parser.get(CHANNEL_KEY);
+        String channelId = getParam(url, CHANNEL_KEY);
 
         if (channelId == null) {
-            channelId = parser.get(CHANNEL_ALT_KEY);
+            channelId = getParam(url, CHANNEL_ALT_KEY);
 
             if (channelId == null) {
-                channelId = parser.get(USER_KEY);
+                channelId = getParam(url, USER_KEY);
             }
 
             if (channelId != null) {
@@ -119,10 +160,11 @@ public class IntentExtractor {
         }
 
         if (channelId == null) {
-            String lastPathSegment = url.getLastPathSegment();
-
-            if (Helpers.startsWith(lastPathSegment, "@")) {
-                channelId = lastPathSegment;
+            for (String pathSegment : url.getPathSegments()) {
+                if (Helpers.startsWith(pathSegment, "@")) {
+                    channelId = pathSegment;
+                    break;
+                }
             }
         }
 
@@ -134,9 +176,7 @@ public class IntentExtractor {
             return null;
         }
 
-        UrlQueryString parser = UrlQueryStringFactory.parse(extractUri(intent));
-
-        return parser.get(PLAYLIST_KEY);
+        return getParam(extractUri(intent), PLAYLIST_KEY);
     }
 
     private static String extractVndVideoId(Uri uri) {
@@ -221,8 +261,7 @@ public class IntentExtractor {
             return -1;
         }
 
-        UrlQueryString parser = UrlQueryStringFactory.parse(extractUri(intent));
-        String time = parser.get(VIDEO_TIME_KEY);
+        String time = getParam(extractUri(intent), VIDEO_TIME_KEY);
 
         List<String> matches = Helpers.findAll(time, timePattern);
 
@@ -256,7 +295,7 @@ public class IntentExtractor {
     }
 
     private static boolean isEmptyIntent(Intent intent) {
-        return intent == null || (!Intent.ACTION_VIEW.equals(intent.getAction()) && !Intent.ACTION_SEND.equals(intent.getAction())) || extractUri(intent) == null;
+        return intent == null || !Helpers.equalsAny(intent.getAction(), Intent.ACTION_VIEW, Intent.ACTION_SEND, PLAY_FROM_SEARCH_ACTION) || extractUri(intent) == null;
     }
 
     private static Uri extractUri(Intent intent) {
@@ -264,9 +303,39 @@ public class IntentExtractor {
             return null;
         }
 
-        return intent.getData() != null ? intent.getData() :
-                intent.getStringExtra(Intent.EXTRA_TEXT) != null ?
-                        Uri.parse(intent.getStringExtra(Intent.EXTRA_TEXT)) : null;
+        if (intent.getData() != null) {
+            return intent.getData();
+        }
+
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+
+        return text != null ? Uri.parse(extractLink(text.toString().trim())) : null;
+    }
+
+    private static String extractLink(String text) {
+        Matcher youTubeMatcher = youTubeLinkPattern.matcher(text);
+
+        if (youTubeMatcher.find()) {
+            String link = trimLink(youTubeMatcher.group());
+            return link.contains("://") ? link : "https://" + link;
+        }
+
+        Matcher matcher = linkPattern.matcher(text);
+
+        return matcher.find() ? trimLink(matcher.group()) : text;
+    }
+
+    private static String trimLink(String link) {
+        return linkTailPattern.matcher(link).replaceFirst("");
+    }
+
+    private static String getParam(Uri uri, String key) {
+        try {
+            UrlQueryString parser = UrlQueryStringFactory.parse(uri);
+            return parser != null ? parser.get(key) : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static long parseTimeStr(String time) {

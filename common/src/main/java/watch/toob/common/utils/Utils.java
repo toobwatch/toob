@@ -25,6 +25,10 @@ import android.database.ContentObserver;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Build.VERSION;
@@ -55,9 +59,6 @@ import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
-import androidx.work.ExistingPeriodicWorkPolicy;
-import androidx.work.PeriodicWorkRequest;
-import watch.toob.leanbackassistant.utils.SafeWorkManager;
 
 import com.jakewharton.processphoenix.ProcessPhoenix;
 import watch.toob.sharedutils.helpers.AppInfoHelpers;
@@ -83,7 +84,6 @@ import watch.toob.common.exoplayer.selector.TrackSelectorUtil;
 import watch.toob.common.exoplayer.selector.track.MediaTrack;
 import watch.toob.common.misc.MotherActivity;
 import watch.toob.common.misc.RemoteControlService;
-import watch.toob.common.misc.RemoteControlWorker;
 import watch.toob.common.misc.ScreensaverManager;
 import watch.toob.common.prefs.BlockedChannelData;
 import watch.toob.common.prefs.GeneralData;
@@ -100,7 +100,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -109,16 +108,13 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 public class Utils {
-    public static final String[] KNOWN_PACKAGES = {
-            "watch.toob.app",
-            "watch.toob.app.dev",
-    };
     public static final String[] BACKUP_PREFS = {
             "yt_service_prefs.xml",
             "watch.toob.appupdatechecker2.preferences.xml",
             "watch.toob.sharedutils.prefs.GlobalPreferences.xml",
             "_preferences.xml",
-            "toob_defaults.xml"
+            "toob_defaults.xml",
+            "local_channel_visits.xml"
     };
     public static final String[] BACKUP_DIRS = {
             "app_prefs",
@@ -129,7 +125,6 @@ public class Utils {
     private static final String REMOTE_CONTROL_RECEIVER_CLASS_NAME = "watch.toob.common.misc.RemoteControlReceiver";
     private static final String UPDATE_CHANNELS_RECEIVER_CLASS_NAME = "watch.toob.leanbackassistant.channels.UpdateChannelsReceiver";
     private static final String BOOTSTRAP_ACTIVITY_CLASS_NAME = "watch.toob.tv.ui.main.SplashActivity";
-    private static final String TASK_ID = RemoteControlWorker.class.getSimpleName();
     private static final String TAG = Utils.class.getSimpleName();
     private static final int GLOBAL_VOLUME_TYPE = AudioManager.STREAM_MUSIC;
     private static final String GLOBAL_VOLUME_SERVICE = Context.AUDIO_SERVICE;
@@ -249,21 +244,6 @@ public class Utils {
             public void onServiceDisconnected(ComponentName name) {
             }
         }, Context.BIND_AUTO_CREATE);
-    }
-
-    public static void startRemoteControlWorkRequest(Context context) {
-        PeriodicWorkRequest workRequest =
-                new PeriodicWorkRequest.Builder(
-                        RemoteControlWorker.class, 30, TimeUnit.MINUTES
-                ).build();
-
-        SafeWorkManager
-                .getInstance(context)
-                .enqueueUniquePeriodicWork(
-                        TASK_ID,
-                        ExistingPeriodicWorkPolicy.KEEP,
-                        workRequest
-                );
     }
 
     private static void setGlobalVolume(Context context, int volume) {
@@ -563,7 +543,7 @@ public class Utils {
 
     public static CharSequence icon(Drawable drawable) {
         if (drawable == null) {
-            return null;
+            return "";
         }
 
         SpannableString spannable = new SpannableString(" ");
@@ -872,6 +852,13 @@ public class Utils {
     public static void restartTheApp(Context context) {
         persistData(context);
         postDelayed(() -> restartTheAppInt(context), 1_000);
+    }
+
+    public static void restartTheAppUnsaved(Context context, long delayMs) {
+        postDelayed(() -> {
+            restartTheAppInt(context);
+            postDelayed(() -> Runtime.getRuntime().exit(0), 3_000);
+        }, delayMs);
     }
 
     private static void restartTheAppInt(Context context) {
@@ -1184,11 +1171,34 @@ public class Utils {
         return AppInfoHelpers.getRealSdkVersion(context) > 29;
     }
 
+    @SuppressWarnings("deprecation")
+    public static boolean isNetworkConnected(@NonNull Context context) {
+        ConnectivityManager manager = (ConnectivityManager) context.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+
+        if (manager == null) {
+            return true;
+        }
+
+        try {
+            if (VERSION.SDK_INT >= 23) {
+                Network network = manager.getActiveNetwork();
+                NetworkCapabilities capabilities = network != null ? manager.getNetworkCapabilities(network) : null;
+                return capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            }
+
+            NetworkInfo info = manager.getActiveNetworkInfo();
+            return info != null && info.isConnected();
+        } catch (SecurityException e) {
+            return true;
+        }
+    }
+
     public static boolean fixRetrofitErrors(@NonNull Context context, Throwable error) {
         if (error != null && Helpers.contains(error.getMessage(), "No address associated with hostname")) {
             PlayerTweaksData playerTweaksData = PlayerTweaksData.instance(context);
             int customDns = PlayerTweaksData.DNS_TYPE_IPV4;
-            if (playerTweaksData.getPreferredDnsType() != customDns) {
+            if (playerTweaksData.getPreferredDnsType() != customDns && isNetworkConnected(context)) {
                 playerTweaksData.setPreferredDnsType(customDns);
                 Utils.restartTheApp(context);
                 return true;

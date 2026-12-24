@@ -10,8 +10,11 @@ import androidx.annotation.Nullable;
 
 import watch.toob.sharedutils.helpers.AppInfoHelpers;
 import watch.toob.sharedutils.helpers.Helpers;
+import watch.toob.sharedutils.locale.LocaleContextWrapper;
+import watch.toob.sharedutils.locale.LocaleUpdater;
 import watch.toob.sharedutils.mylogger.Log;
 import watch.toob.common.R;
+import watch.toob.common.app.presenters.AddDevicePresenter;
 import watch.toob.common.app.presenters.PlaybackPresenter;
 import watch.toob.common.app.views.ViewManager;
 import watch.toob.common.prefs.RemoteControlData;
@@ -21,6 +24,11 @@ import watch.toob.youtubeapi.service.YouTubeServiceManager;
 public class RemoteControlService extends Service {
     private static final String TAG = RemoteControlService.class.getSimpleName();
     private static final int NOTIFICATION_ID = RemoteControlService.class.hashCode();
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(LocaleContextWrapper.wrap(base, LocaleUpdater.getSavedLocale(base)));
+    }
 
     @Nullable
     @Override
@@ -44,6 +52,10 @@ public class RemoteControlService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         Log.d(TAG, "onStartCommand: %s", Helpers.toString(intent));
+
+        if (intent == null) {
+            AddDevicePresenter.endStaleTrial(getApplicationContext());
+        }
 
         PlaybackPresenter.instance(getApplicationContext());
         StreamReminderService.instance(getApplicationContext()).startStop();

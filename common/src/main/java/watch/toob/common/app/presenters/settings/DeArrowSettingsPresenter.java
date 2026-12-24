@@ -10,7 +10,7 @@ import watch.toob.common.app.presenters.base.BasePresenter;
 import watch.toob.common.prefs.DeArrowData;
 import watch.toob.common.prefs.MainUIData;
 import watch.toob.common.utils.ClickbaitRemover;
-import watch.toob.common.utils.Utils;
+import watch.toob.common.utils.AppDialogUtil;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -88,10 +88,10 @@ public class DeArrowSettingsPresenter extends BasePresenter<Void> {
 
     private void appendLinks(AppDialogPresenter settingsPresenter) {
         OptionItem statsCheckOption = UiOptionItem.from(getContext().getString(R.string.dearrow_status),
-                option -> Utils.openLink(getContext(), getContext().getString(R.string.dearrow_status_url)));
+                option -> AppDialogUtil.showLinkDialog(getContext(), getContext().getString(R.string.dearrow_status), getContext().getString(R.string.dearrow_status_url)));
 
         OptionItem webSiteOption = UiOptionItem.from(getContext().getString(R.string.about_dearrow),
-                option -> Utils.openLink(getContext(), getContext().getString(R.string.dearrow_provider_url)));
+                option -> AppDialogUtil.showLinkDialog(getContext(), getContext().getString(R.string.about_dearrow), getContext().getString(R.string.dearrow_provider_url)));
 
         settingsPresenter.appendSingleButton(statsCheckOption);
         settingsPresenter.appendSingleButton(webSiteOption);

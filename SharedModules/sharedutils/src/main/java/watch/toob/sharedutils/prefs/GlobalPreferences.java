@@ -24,6 +24,7 @@ final public class GlobalPreferences extends SharedPreferencesBase {
     private final static String MEDIA_SERVICE_ACCOUNT_DATA = "media_service_account_data";
     private final static String OAUTH2_ACCOUNT_DATA = "oauth2_account_data";
     private final static String MEDIA_SERVICE_DATA = "media_service_data";
+    private final static String KEPT_TOKENS_DATA = "kept_tokens_data";
     private static final String RECOMMENDED_PLAYLIST_TYPE = "recommended_playlist_type";
     private static final String PREFERRED_LANGUAGE_DATA = "preferred_language_data";
     private static final String PREFERRED_COUNTRY_DATA = "preferred_country_data";
@@ -98,6 +99,14 @@ final public class GlobalPreferences extends SharedPreferencesBase {
 
     public void setMediaServiceData(String data) {
         setData(MEDIA_SERVICE_DATA, data);
+    }
+
+    public String getKeptTokensData() {
+        return getData(KEPT_TOKENS_DATA);
+    }
+
+    public void setKeptTokensData(String data) {
+        setData(KEPT_TOKENS_DATA, data);
     }
 
     public String getPreferredLanguage() {

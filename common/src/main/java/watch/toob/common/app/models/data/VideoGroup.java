@@ -32,6 +32,7 @@ public class VideoGroup {
     private int mAction = ACTION_APPEND;
     private int mType = -1;
     public boolean isQueue;
+    public boolean isShortsRow;
 
     public static VideoGroup from(BrowseSection section) {
         return from((MediaGroup) null, section);

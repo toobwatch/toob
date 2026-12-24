@@ -31,6 +31,8 @@ public class AppDialogPresenter extends BasePresenter<AppDialogView> {
     private List<OptionCategory> mCategories;
     private boolean mIsExpandable = true;
     private int mId;
+    private boolean mIsClosing;
+    private CharSequence mKicker;
 
     private CharSequence mBackupTitle;
     private List<OptionCategory> mBackupCategories;
@@ -38,6 +40,7 @@ public class AppDialogPresenter extends BasePresenter<AppDialogView> {
     private boolean mBackupIsTransparent;
     private boolean mBackupIsOverlay;
     private boolean mBackupIsExpandable;
+    private CharSequence mBackupKicker;
 
     public AppDialogPresenter(Context context) {
         super(context);
@@ -58,6 +61,7 @@ public class AppDialogPresenter extends BasePresenter<AppDialogView> {
     @Override
     public void onFinish() {
         super.onFinish();
+        mIsClosing = true;
         Utils.runMyCallbacks(mOnFinish);
         clear();
     }
@@ -78,6 +82,7 @@ public class AppDialogPresenter extends BasePresenter<AppDialogView> {
         mBackupIsExpandable = mIsExpandable;
         mBackupIsTransparent = mIsTransparent;
         mBackupIsOverlay = mIsOverlay;
+        mBackupKicker = mKicker;
     }
 
     private void resetData() {
@@ -87,10 +92,12 @@ public class AppDialogPresenter extends BasePresenter<AppDialogView> {
         mIsOverlay = false;
         mId = 0;
         mTitle = null;
+        mKicker = null;
     }
 
     @Override
     public void onViewInitialized() {
+        mIsClosing = false;
         getView().show(mBackupCategories, mBackupTitle, mBackupIsExpandable, mBackupIsTransparent, mBackupIsOverlay, mBackupId);
         Utils.runMyCallbacks(mOnStart);
     }
@@ -147,8 +154,14 @@ public class AppDialogPresenter extends BasePresenter<AppDialogView> {
         }
     }
 
+    public void refresh() {
+        if (getView() != null) {
+            getView().refresh();
+        }
+    }
+
     public boolean isDialogShown() {
-        return (getViewManager().isVisible(getView()) && getView() != null && !getView().isPaused()) ||
+        return (!mIsClosing && getViewManager().isVisible(getView()) && getView() != null && !getView().isPaused()) ||
                 getViewManager().isViewPending(AppDialogView.class);
     }
 
@@ -242,6 +255,14 @@ public class AppDialogPresenter extends BasePresenter<AppDialogView> {
 
     public void enableExpandable(boolean enable) {
         mIsExpandable = enable;
+    }
+
+    public void setKicker(CharSequence kicker) {
+        mKicker = kicker;
+    }
+
+    public CharSequence getKicker() {
+        return mBackupKicker;
     }
 
     public void setId(int id) {

@@ -30,6 +30,7 @@ import java.util.Map;
 
 public class PlayerData extends DataChangeBase implements PlayerConstants, ProfileChangeListener {
     private static final String VIDEO_PLAYER_DATA = "video_player_data";
+    private static final float MAX_SPEED = 100;
     public static final int OK_ONLY_UI = 0;
     public static final int OK_UI_AND_PAUSE = 1;
     public static final int OK_ONLY_PAUSE = 2;
@@ -842,7 +843,9 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         if (speeds != null) {
             for (String speedSpec : speeds) {
                 SpeedItem item = SpeedItem.fromString(speedSpec);
-                mSpeeds.put(item.channelId, item);
+                if (item.speed > 0 && item.speed <= MAX_SPEED) {
+                    mSpeeds.put(item.channelId, item);
+                }
             }
         }
 
@@ -850,7 +853,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
             mSpeed = 1.0f;
         }
 
-        if (mSubtitleStyleIndex >= mSubtitleStyles.size()) {
+        if (mSubtitleStyleIndex < 0 || mSubtitleStyleIndex >= mSubtitleStyles.size()) {
             mSubtitleStyleIndex = yellowOnSemiBgSubIdx;
         }
     }
@@ -861,7 +864,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
 
     private void persistState() {
         onDataChange();
-        Utils.postDelayed(mPersistStateInt, 1_000);
+        Utils.postDelayed(mPersistStateInt, 300);
     }
 
     private void persistStateInt() {

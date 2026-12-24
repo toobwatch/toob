@@ -1,5 +1,6 @@
 package watch.toob.tv.redesign.ui
 
+import android.content.Context
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
@@ -51,14 +51,15 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -68,6 +69,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -75,6 +78,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import watch.toob.tv.R
@@ -107,10 +112,12 @@ internal fun PText(
     align: TextAlign = TextAlign.Unspecified,
     tabular: Boolean = false,
     colorOf: ColorProducer? = null,
+    onCut: ((Boolean) -> Unit)? = null,
 ) {
     BasicText(
         text,
         modifier = modifier,
+        onTextLayout = onCut?.let { report -> { result -> report(result.hasVisualOverflow) } },
         style = TextStyle(
             color = color,
             fontFamily = InterFamily,
@@ -152,6 +159,15 @@ private fun longTime(totalSec: Long): String {
 
 private fun shownMs(state: PlayerUiState): Long = if (state.scrubMs >= 0) state.scrubMs else state.positionMs
 
+private fun timeWidth(durationMs: Long, room: Float): Int {
+    val width = when {
+        durationMs >= 36_000_000L -> 172
+        durationMs >= 3_600_000L -> 152
+        else -> 110
+    }
+    return (width * room).toInt()
+}
+
 private fun chapterIndex(state: PlayerUiState, ms: Long): Int {
     var idx = -1
     for (i in state.chapters.indices) if (ms >= state.chapters[i].startMs) idx = i
@@ -160,8 +176,10 @@ private fun chapterIndex(state: PlayerUiState, ms: Long): Int {
 
 @Composable
 fun ToobPlayerScreen(state: PlayerUiState) {
-    Box(Modifier.fillMaxSize()) {
+    val context = LocalContext.current
+    Box(Modifier.fillMaxSize().spoken { spokenPlayer(state, context) }) {
         PauseLayer(state)
+        PauseSign(state)
         ControlsLayer(state)
         EndCardLayer(state)
         PillLayer(state)
@@ -169,7 +187,83 @@ fun ToobPlayerScreen(state: PlayerUiState) {
         ToastLayer(state)
         BufferingLoader(state)
         StartLoader(state)
+        NoticeOverlay(high = true)
     }
+}
+
+private fun spokenPlayer(state: PlayerUiState, context: Context): String? {
+    val toast = state.toast
+    val pill = state.pill
+    val next = state.next
+    return when {
+        toast != null -> toast
+        state.endCard && next != null -> spokenText(
+            context.getString(if (state.endFocus == 0) R.string.toob_play_now else R.string.toob_cancel),
+            context.getString(R.string.toob_next_up), next.title, next.channel,
+        )
+        pill != null && !state.pillLeaving && (state.pillFocused || !state.visible) -> spokenText(
+            if (pill.audio) pill.label else context.getString(if (pill.undo) R.string.toob_pill_skipped else R.string.toob_pill_skip, pill.label),
+            pill.action ?: if (pill.undo) context.getString(R.string.toob_pill_watch) else "OK",
+        )
+        state.visible -> spokenControl(state, context)
+        state.pauseOverlay -> spokenText(context.getString(R.string.toob_paused), state.title, state.channel)
+        else -> null
+    }
+}
+
+private fun spokenControl(state: PlayerUiState, context: Context): String? = when (state.zone) {
+    PlayerZone.Buttons -> spokenButton(state, context)
+    PlayerZone.Meta -> when (state.metaIndex) {
+        0 -> spokenText(context.getString(if (state.subscribed) R.string.toob_subscribed else R.string.toob_subscribe), state.channel)
+        1 -> spokenText(context.getString(R.string.toob_like), context.getString(R.string.toob_speak_selected).takeIf { state.liked }, state.likeCount)
+        2 -> spokenText(context.getString(R.string.toob_dislike), context.getString(R.string.toob_speak_selected).takeIf { state.disliked }, state.dislikeCount)
+        else -> context.getString(R.string.toob_comments_pill)
+    }
+    PlayerZone.Bar -> {
+        val ms = if (state.scrubMs >= 0L) state.scrubMs else Snapshot.withoutReadObservation { state.positionMs }
+        spokenText(formatTime(ms / 1000), state.chapters.getOrNull(chapterIndex(state, ms))?.title)
+    }
+    PlayerZone.Chapters -> state.chapters.getOrNull(state.chapterFocus)?.let {
+        spokenText(it.title.ifBlank { context.getString(R.string.toob_chapter_n, state.chapterFocus + 1) }, formatTime(it.startMs / 1000))
+    }
+    PlayerZone.Related -> state.related.getOrNull(state.relatedIndex)?.let { spokenText(it.title, it.subtitle, it.badge) }
+}
+
+private fun spokenButton(state: PlayerUiState, context: Context): String {
+    val index = state.buttonIndex
+    val caption = when {
+        index == PlayerButtons.BACK10 && state.seekSeconds != 10 -> context.getString(R.string.toob_player_back_seconds, state.seekSeconds.toString())
+        index == PlayerButtons.FWD10 && state.seekSeconds != 10 -> context.getString(R.string.toob_player_forward_seconds, state.seekSeconds.toString())
+        else -> context.getString(fixedCaption(state, index))
+    }
+    val value = when (index) {
+        PlayerButtons.PLAY -> state.title
+        PlayerButtons.CC -> context.getString(if (state.subtitlesOn) R.string.toob_on else R.string.toob_off)
+        PlayerButtons.QUALITY -> state.qualityLabel
+        PlayerButtons.SPEED -> state.speedLabel
+        else -> null
+    }
+    return spokenText(caption, value)
+}
+
+private val ScrimBase = Color(0xFF050508)
+private val ScrubBack = Color(0xD9101014)
+private val PlayingRed = Color(0xFFFF5A5F)
+
+private fun scrim(vararg stops: Pair<Int, Float>): Array<Pair<Float, Color>> =
+    Array(stops.size) { stops[it].first / 1080f to ScrimBase.copy(alpha = stops[it].second) }
+
+private fun DrawScope.drawScrim() {
+    drawRect(Brush.verticalGradient(*scrim(0 to 0.58f, 330 to 0.58f, 430 to 0.56f, 500 to 0.42f, 560 to 0.24f, 620 to 0.08f, 680 to 0f)))
+    drawRect(
+        Brush.horizontalGradient(
+            0f to Color.Black, 0.365f to Color.Black, 0.52f to Color.Black.copy(alpha = 0.86f), 0.677f to Color.Black.copy(alpha = 0.6f),
+            0.8125f to Color.Black.copy(alpha = 0.28f), 0.9375f to Color.Transparent, 1f to Color.Transparent,
+        ),
+        blendMode = BlendMode.DstIn,
+    )
+    drawRect(Brush.verticalGradient(*scrim(0 to 0.74f, 150 to 0.62f, 300 to 0.5f, 400 to 0.32f, 500 to 0.12f, 600 to 0f)))
+    drawRect(Brush.verticalGradient(*scrim(430 to 0f, 500 to 0.07f, 560 to 0.2f, 620 to 0.42f, 670 to 0.6f, 730 to 0.7f, 840 to 0.76f, 960 to 0.84f, 1080 to 0.92f)))
 }
 
 @Composable
@@ -183,32 +277,7 @@ private fun ControlsLayer(state: PlayerUiState) {
             .fillMaxSize()
             .graphicsLayer { this.alpha = alpha.value; compositingStrategy = CompositingStrategy.ModulateAlpha }
     ) {
-        Box(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().height(260.px)
-                .baked(key = "pl.scrimT") {
-                    drawRect(Brush.verticalGradient(0f to Color(0xE6050508), 0.5f to Color(0x8C050508), 1f to Color.Transparent))
-                }
-        )
-        Box(
-            Modifier.align(Alignment.TopStart).size(1400.px, 720.px)
-                .baked(key = "pl.scrimTL") {
-                    withTransform({ scale(1f, size.height / size.width, Offset.Zero) }) {
-                        drawRect(
-                            Brush.radialGradient(
-                                0f to Color(0xC2050508), 0.36f to Color(0xA8050508), 0.64f to Color(0x73050508), 1f to Color(0x00050508),
-                                center = Offset.Zero, radius = size.width,
-                            ),
-                            size = Size(size.width, size.width),
-                        )
-                    }
-                }
-        )
-        Box(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().height(380.px)
-                .baked(key = "pl.scrimB") {
-                    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.44f to Color(0x6B050508), 0.74f to Color(0xCC050508), 1f to Color(0xF2050508)))
-                }
-        )
+        Box(Modifier.fillMaxSize().baked(key = "pl.scrim") { drawScrim() })
 
         TopBlock(state)
 
@@ -243,13 +312,13 @@ private fun TopBlock(state: PlayerUiState) {
                     .staggerIn(0, dy = -24f)
                     .height(48.px)
                     .clip(RoundedCornerShape(24.px))
-                    .background(Color.White.copy(alpha = 0.12f))
+                    .background(Color(0x8F37373B))
                     .padding(horizontal = 24.px),
                 contentAlignment = Alignment.Center,
             ) { PText(state.endsAt, 23, weight = 600, color = Color.White.copy(alpha = 0.85f), tabular = true) }
         }
 
-        Column(Modifier.offset(120.px, 156.px)) {
+        Column(Modifier.offset(120.px, 156.px - 32.dp * (textRoom() - 1f))) {
             PText(
                 state.title, size = if (state.title.length > 48) 60 else 68, weight = 900, spacing = -0.035f, maxLines = 2, lineHeight = 1.02f,
                 modifier = Modifier.width(1360.px).staggerIn(55),
@@ -265,7 +334,7 @@ private fun TopBlock(state: PlayerUiState) {
                                 .border(2.px, Color.White.copy(alpha = 0.6f), RoundedCornerShape(6.px))
                                 .padding(horizontal = 9.px),
                             contentAlignment = Alignment.Center,
-                        ) { PText(b, 19, weight = 800, color = Color.White.copy(alpha = 0.9f)) }
+                        ) { PText(b, 20, weight = 800, color = Color.White.copy(alpha = 0.9f)) }
                     }
                 }
             }
@@ -276,11 +345,13 @@ private fun TopBlock(state: PlayerUiState) {
                 ChannelAvatar(url = state.channelIconUrl, initial = state.channel.take(1), size = 68)
                 Column(Modifier.padding(start = 18.px).widthIn(max = 560)) {
                     PText(state.channel, 30, weight = 800, spacing = -0.01f)
-                    if (state.subscribers.isNotBlank()) PText(state.subscribers, 22, weight = 500, color = Color.White.copy(alpha = 0.78f), modifier = Modifier.padding(top = 3.px))
+                    if (state.subscribers.isNotBlank()) PText(state.subscribers, 22, weight = 500, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 3.px))
                 }
                 Box(Modifier.width(32.px))
-                MetaPill(state, 0)
-                Box(Modifier.width(18.px))
+                if (!state.childMode) {
+                    MetaPill(state, 0)
+                    Box(Modifier.width(18.px))
+                }
                 MetaPill(state, 1)
                 Box(Modifier.width(18.px))
                 MetaPill(state, 2)
@@ -301,7 +372,7 @@ private fun MetaPill(state: PlayerUiState, index: Int) {
     val on = when (index) { 0 -> state.subscribed; 1 -> state.liked; 2 -> state.disliked; else -> false }
     val f = animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "pill$index")
     val fg = if (focused) Color.Black else Color.White
-    val base = Color.White.copy(alpha = if (on) 0.26f else 0.14f)
+    val base = Color(if (on) 0xC8565658 else 0xB43C3C40)
     val pop = remember { Animatable(1f) }
     var wasOn by remember { mutableStateOf(on) }
     LaunchedEffect(on) {
@@ -343,7 +414,8 @@ private fun BottomBlock(state: PlayerUiState) {
         BarHeader(state)
         BarRow(state)
         val scrubbing by remember { derivedStateOf { state.scrubMs >= 0L } }
-        if (scrubbing) ScrubBubble(state)
+        val room = textRoom()
+        if (scrubbing) PlainTextScale { ScrubBubble(state, room) }
         ButtonRow(state)
     }
 }
@@ -355,15 +427,16 @@ private fun BarHeader(state: PlayerUiState) {
         derivedStateOf { state.segments.mapNotNull { s -> s.label?.takeIf { it.isNotBlank() }?.let { it to s.color } }.distinctBy { it.first } }
     }
     if (idx < 0 && legend.isEmpty()) return
+    val side = timeWidth(state.durationMs, textRoom())
     val legendOn = animateFloatAsState(if (state.zone == PlayerZone.Bar) 1f else 0f, tween(350), label = "legend")
     Row(
-        Modifier.offset(230.px, 738.px).width(1460.px).height(40.px).staggerIn(0, dy = 20f),
+        Modifier.offset((120 + side).px, 738.px).width((1680 - 2 * side).px).height(40.px).staggerIn(0, dy = 20f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (idx >= 0) {
                 val title = state.chapters.getOrNull(idx)?.title.orEmpty()
-                PText(stringResource(R.string.toob_chapter_n, idx + 1), 25, weight = 600, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(end = 10.px))
+                PText(stringResource(R.string.toob_chapter_n, idx + 1), 25, weight = 600, color = Color.White.copy(alpha = 0.72f), modifier = Modifier.padding(end = 10.px))
                 PText(title, 25, weight = 700, color = Color.White.copy(alpha = 0.88f))
             }
         }
@@ -376,7 +449,7 @@ private fun BarHeader(state: PlayerUiState) {
                 for ((label, color) in legend) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(14.px).background(color, RoundedCornerShape(4.px)))
-                        PText(label, 20, weight = 600, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(start = 9.px))
+                        PText(label, 20, weight = 600, color = Color.White.copy(alpha = 0.82f), modifier = Modifier.padding(start = 9.px))
                     }
                 }
             }
@@ -391,12 +464,15 @@ private fun BarRow(state: PlayerUiState) {
     val leftSec by remember { derivedStateOf { shownMs(state) / 1000 } }
     val rightSec by remember { derivedStateOf { if (state.durationMs > 0) max(0L, state.durationMs - shownMs(state)) / 1000 else 0L } }
 
+    val side = timeWidth(state.durationMs, textRoom())
+    val track = 1680 - 2 * side
+
     Box(Modifier.offset(120.px, 788.px).width(1680.px).height(44.px).staggerIn(55, dy = 20f)) {
-        Box(Modifier.width(110.px).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.width(side.px).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
             PText(formatTime(leftSec), 26, weight = 700, tabular = true)
         }
-        Canvas(Modifier.offset(110.px, 0.px).width(1460.px).height(44.px)) {
-            val u = size.width / 1460f
+        Canvas(Modifier.offset(side.px, 0.px).width(track.px).height(44.px)) {
+            val u = size.width / track
             val w = size.width
             val dur = state.durationMs
             val ms = shownMs(state)
@@ -421,26 +497,30 @@ private fun BarRow(state: PlayerUiState) {
             }
             if (f > 0.02f) drawCircle(Color.White, 15f * u * f, Offset(w * frac, size.height / 2f))
         }
-        Box(Modifier.align(Alignment.TopEnd).width(110.px).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.align(Alignment.TopEnd).width(side.px).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
             PText("−" + formatTime(rightSec), 26, weight = 700, color = Color.White.copy(alpha = 0.8f), tabular = true, align = TextAlign.End)
         }
     }
 }
 
+private fun bubbleLeft(state: PlayerUiState, room: Float): Dp {
+    val dur = state.durationMs
+    val r = if (dur > 0) (state.scrubMs.toFloat() / dur).coerceIn(0f, 1f) else 0f
+    val side = timeWidth(dur, room)
+    val x = 120f + (side + r * (1680f - 2 * side) - 160f).coerceIn(0f, 1360f)
+    return (x / 2f).dp
+}
+
 @Composable
-private fun ScrubBubble(state: PlayerUiState) {
+private fun ScrubBubble(state: PlayerUiState, room: Float) {
     val sec by remember { derivedStateOf { max(0L, state.scrubMs) / 1000 } }
-    val chapter by remember { derivedStateOf { chapterIndex(state, state.scrubMs).let { if (it >= 0) state.chapters[it].title else "" } } }
     Column(
         Modifier
             .offset(y = 446.px)
             .width(320.px)
-            .graphicsLayer {
-                val dur = state.durationMs
-                val r = if (dur > 0) (state.scrubMs.toFloat() / dur).coerceIn(0f, 1f) else 0f
-                val x = 120f + (110f + r * 1460f - 160f).coerceIn(0f, 1360f)
-                translationX = (x / 2f).dp.toPx()
-            }
+            .height(276.px)
+            .graphicsLayer { translationX = bubbleLeft(state, room).toPx() },
+        verticalArrangement = Arrangement.Bottom,
     ) {
         if (state.hasThumbnails) {
             val shape = RoundedCornerShape(14.px)
@@ -450,25 +530,45 @@ private fun ScrubBubble(state: PlayerUiState) {
                 }
             }
         }
-        PText(formatTime(sec), 36, weight = 800, spacing = -0.01f, tabular = true, align = TextAlign.Center, modifier = Modifier.width(320.px).padding(top = 16.px))
-        if (chapter.isNotBlank()) {
-            PText(chapter, 22, weight = 600, color = Color.White.copy(alpha = 0.7f), align = TextAlign.Center, modifier = Modifier.width(320.px).padding(top = 2.px))
+        Box(Modifier.width(320.px).padding(top = 12.px).height(44.px), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(12.px)).background(ScrubBack).padding(horizontal = 16.px), contentAlignment = Alignment.Center) {
+                PText(formatTime(sec), 36, weight = 800, spacing = -0.01f, tabular = true)
+            }
         }
         Row(
-            Modifier.requiredWidth(560.px).padding(top = 12.px),
-            horizontalArrangement = Arrangement.Center,
+            Modifier
+                .padding(top = 8.px)
+                .layout { measurable, constraints ->
+                    val p = measurable.measure(Constraints(maxWidth = 900.px.roundToPx()))
+                    layout(constraints.maxWidth, p.height) {
+                        val left = bubbleLeft(state, room).toPx()
+                        val start = 120.px.toPx()
+                        val end = maxOf(start, 1800.px.toPx() - p.width)
+                        p.place(((left + (constraints.maxWidth - p.width) / 2f).coerceIn(start, end) - left).toInt(), 0)
+                    }
+                }
+                .clip(RoundedCornerShape(10.px))
+                .background(ScrubBack)
+                .height(32.px)
+                .padding(start = 3.px, end = 12.px),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.clip(RoundedCornerShape(8.px)).background(Color.White).padding(horizontal = 12.px, vertical = 1.px)) {
                 PText("OK", 21, weight = 800, color = Color.Black, spacing = 0.02f)
             }
-            PText(stringResource(R.string.toob_scrub_hint), 21, weight = 600, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(start = 10.px))
+            PText(stringResource(R.string.toob_scrub_hint), 21, weight = 600, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 10.px))
         }
     }
 }
 
 @Composable
-private fun buttonCaption(state: PlayerUiState, index: Int): String = stringResource(
+private fun buttonCaption(state: PlayerUiState, index: Int): String = when {
+    index == PlayerButtons.BACK10 && state.seekSeconds != 10 -> stringResource(R.string.toob_player_back_seconds, state.seekSeconds.toString())
+    index == PlayerButtons.FWD10 && state.seekSeconds != 10 -> stringResource(R.string.toob_player_forward_seconds, state.seekSeconds.toString())
+    else -> stringResource(fixedCaption(state, index))
+}
+
+private fun fixedCaption(state: PlayerUiState, index: Int): Int =
     when (index) {
         PlayerButtons.PREV -> R.string.toob_btn_previous
         PlayerButtons.BACK10 -> R.string.toob_btn_back10
@@ -480,7 +580,6 @@ private fun buttonCaption(state: PlayerUiState, index: Int): String = stringReso
         PlayerButtons.SPEED -> R.string.toob_btn_speed
         else -> R.string.toob_btn_more
     }
-)
 
 @Composable
 private fun ButtonRow(state: PlayerUiState) {
@@ -578,9 +677,9 @@ private fun PlayerButton(state: PlayerUiState, index: Int, cover: () -> Float, o
         ) {
             when (index) {
                 PlayerButtons.PREV -> PlayerGlyph(PlayerIcon.Prev, fgOf, 46.px)
-                PlayerButtons.BACK10 -> PlayerGlyph(PlayerIcon.Back10, fgOf, 46.px)
+                PlayerButtons.BACK10 -> SeekGlyph(PlayerIcon.Back10, state.seekSeconds, fgOf, 46.px)
                 PlayerButtons.PLAY -> PlayerGlyph(if (state.playing) PlayerIcon.Pause else PlayerIcon.Play, fgOf, 60.px)
-                PlayerButtons.FWD10 -> PlayerGlyph(PlayerIcon.Forward10, fgOf, 46.px)
+                PlayerButtons.FWD10 -> SeekGlyph(PlayerIcon.Forward10, state.seekSeconds, fgOf, 46.px)
                 PlayerButtons.NEXT -> PlayerGlyph(PlayerIcon.Next, fgOf, 46.px)
                 PlayerButtons.CC -> PlayerGlyph(PlayerIcon.Captions, fgOf, 46.px)
                 PlayerButtons.QUALITY -> PText(state.qualityLabel, 31, weight = 800, spacing = -0.01f, colorOf = fgOf, modifier = Modifier.padding(horizontal = 32.px))
@@ -595,8 +694,33 @@ private fun PlayerButton(state: PlayerUiState, index: Int, cover: () -> Float, o
 }
 
 @Composable
+private fun SeekGlyph(icon: PlayerIcon, seconds: Int, colorOf: () -> Color, size: Dp) {
+    if (seconds == 10) {
+        PlayerGlyph(icon, colorOf, size)
+        return
+    }
+    val measurer = rememberTextMeasurer()
+    Canvas(Modifier.size(size)) {
+        val color = colorOf()
+        drawPlayerIcon(icon, color)
+        val fontPx = this.size.height * 0.31f
+        val layout = measurer.measure(
+            seconds.toString(),
+            TextStyle(
+                fontFamily = InterFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = fontPx.toSp(),
+                letterSpacing = (-0.03f * fontPx).toSp(),
+            ),
+        )
+        val top = center.y - (layout.firstBaseline - fontPx * 0.727f / 2f)
+        drawText(layout, color = color, topLeft = Offset(center.x - layout.size.width / 2f, top))
+    }
+}
+
+@Composable
 private fun RelatedBlock(state: PlayerUiState) {
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = max(0, state.relatedIndex - 3))
     val index by remember { derivedStateOf { state.relatedIndex } }
     LaunchedEffect(index) { listState.animateScrollToItem(max(0, index - 3)) }
     val nowSec by remember { derivedStateOf { state.positionMs / 1000 } }
@@ -604,7 +728,7 @@ private fun RelatedBlock(state: PlayerUiState) {
     Box(Modifier.fillMaxSize()) {
         PText(stringResource(R.string.toob_more_videos), 36, weight = 800, spacing = -0.01f, modifier = Modifier.offset(120.px, 674.px))
         Box(Modifier.align(Alignment.TopEnd).padding(end = 120.px).offset(y = 682.px)) {
-            PText(stringResource(R.string.toob_playing_at, formatTime(nowSec), formatTime(state.durationMs / 1000)), 23, weight = 600, color = Color.White.copy(alpha = 0.65f), tabular = true)
+            PText(stringResource(R.string.toob_playing_at, formatTime(nowSec), formatTime(state.durationMs / 1000)), 23, weight = 600, color = Color.White.copy(alpha = 0.85f), tabular = true)
         }
         Canvas(Modifier.offset(120.px, 734.px).width(1680.px).height(5.px)) {
             val dur = state.durationMs
@@ -614,7 +738,7 @@ private fun RelatedBlock(state: PlayerUiState) {
             if (frac > 0f) drawRoundRect(Red, Offset.Zero, Size(size.width * frac, size.height), r)
         }
         if (state.related.isEmpty()) {
-            PText(stringResource(R.string.toob_loading_short), 26, weight = 600, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.offset(120.px, 800.px))
+            PText(stringResource(R.string.toob_loading_short), 26, weight = 600, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.offset(120.px, 800.px))
         } else {
             LazyRow(
                 state = listState,
@@ -642,7 +766,7 @@ private fun ChaptersBlock(state: PlayerUiState) {
         Box(Modifier.align(Alignment.TopEnd).padding(end = 120.px).offset(y = 682.px)) {
             PText(
                 stringResource(R.string.toob_chapter_of, max(1, playing + 1), state.chapters.size, formatTime(nowSec), formatTime(state.durationMs / 1000)),
-                23, weight = 600, color = Color.White.copy(alpha = 0.65f), tabular = true,
+                23, weight = 600, color = Color.White.copy(alpha = 0.85f), tabular = true,
             )
         }
         Canvas(Modifier.offset(120.px, 734.px).width(1680.px).height(5.px)) {
@@ -703,7 +827,7 @@ private fun ChapterItem(state: PlayerUiState, index: Int, chapter: watch.toob.tv
                 Modifier.align(Alignment.BottomEnd).padding(10.px)
                     .clip(RoundedCornerShape(5.px)).background(Color.Black.copy(alpha = 0.78f))
                     .padding(horizontal = 8.px, vertical = 2.px)
-            ) { PText(formatTime(chapter.startMs / 1000), 15, weight = 700, tabular = true) }
+            ) { PText(formatTime(chapter.startMs / 1000), 20, weight = 700, tabular = true) }
             if (playing) {
                 Box(
                     Modifier.fillMaxSize().clip(RoundedCornerShape(14.px)).drawBehind {
@@ -734,8 +858,8 @@ private fun ChapterItem(state: PlayerUiState, index: Int, chapter: watch.toob.tv
             modifier = Modifier.padding(top = 22.px).graphicsLayer { alpha = 0.7f + 0.3f * f.value; compositingStrategy = CompositingStrategy.ModulateAlpha },
         )
         PText(
-            if (playing) stringResource(R.string.toob_playing_now) else stringResource(R.string.toob_chapter_n, index + 1), 18, weight = if (playing) 700 else 500,
-            color = if (playing) Red else Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(top = 4.px),
+            if (playing) stringResource(R.string.toob_playing_now) else stringResource(R.string.toob_chapter_n, index + 1), 20, weight = if (playing) 700 else 500,
+            color = if (playing) PlayingRed else Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(top = 4.px),
         )
     }
 }
@@ -743,6 +867,7 @@ private fun ChapterItem(state: PlayerUiState, index: Int, chapter: watch.toob.tv
 @Composable
 private fun RelatedItem(state: PlayerUiState, index: Int, card: RelatedCard) {
     val focused by remember { derivedStateOf { state.zone == PlayerZone.Related && state.relatedIndex == index } }
+    val zoneRelated by remember { derivedStateOf { state.zone == PlayerZone.Related } }
     val f = animateFloatAsState(if (focused) 1f else 0f, tween(220), label = "rel$index")
     Column(Modifier.width(316.px)) {
         Box(
@@ -766,7 +891,7 @@ private fun RelatedItem(state: PlayerUiState, index: Int, card: RelatedCard) {
                     Modifier.align(Alignment.BottomEnd).padding(10.px)
                         .clip(RoundedCornerShape(5.px)).background(Color.Black.copy(alpha = 0.78f))
                         .padding(horizontal = 8.px, vertical = 2.px)
-                ) { PText(it, 15, weight = 700, tabular = true) }
+                ) { PText(it, 20, weight = 700, tabular = true) }
             }
             Box(
                 Modifier.fillMaxSize().drawBehind {
@@ -781,9 +906,11 @@ private fun RelatedItem(state: PlayerUiState, index: Int, card: RelatedCard) {
             )
         }
         PText(
-            card.title, 22, weight = 700, modifier = Modifier.padding(top = 22.px).graphicsLayer { alpha = 0.7f + 0.3f * f.value; compositingStrategy = CompositingStrategy.ModulateAlpha },
+            shownTitle(card.titleId, card.title, load = zoneRelated), 22, weight = 700, modifier = Modifier.padding(top = 22.px).graphicsLayer { alpha = 0.7f + 0.3f * f.value; compositingStrategy = CompositingStrategy.ModulateAlpha },
         )
-        PText(card.subtitle, 18, weight = 500, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(top = 4.px))
+        FittedText(remember(card.subtitle) { card.subtitle.split(" • ") }, " • ", Modifier.padding(top = 4.px)) { line, fit, onCut ->
+            PText(line, 20, weight = 500, color = Color.White.copy(alpha = 0.55f), modifier = fit, onCut = onCut)
+        }
     }
 }
 
@@ -836,7 +963,7 @@ private fun EndCardLayer(state: PlayerUiState) {
                             Modifier.align(Alignment.BottomEnd).padding(10.px)
                                 .clip(RoundedCornerShape(5.px)).background(Color.Black.copy(alpha = 0.78f))
                                 .padding(horizontal = 9.px, vertical = 2.px)
-                        ) { PText(it, 16, weight = 700, tabular = true) }
+                        ) { PText(it, 20, weight = 700, tabular = true) }
                     }
                 }
                 Box(Modifier.padding(start = 26.px).weight(1f)) {
@@ -845,7 +972,7 @@ private fun EndCardLayer(state: PlayerUiState) {
                             stringResource(R.string.toob_next_up).uppercase(), 20, weight = 700, spacing = 0.2f,
                             color = Color.White.copy(alpha = 0.7f),
                         )
-                        PText(next.title, 31, weight = 800, spacing = -0.02f, maxLines = 3, lineHeight = 1.14f, modifier = Modifier.padding(top = 12.px))
+                        PText(shownTitle(next.titleId, next.title), 31, weight = 800, spacing = -0.02f, maxLines = 3, lineHeight = 1.14f, modifier = Modifier.padding(top = 12.px))
                         if (next.channel.isNotBlank()) {
                             PText(next.channel, 22, weight = 500, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(top = 10.px))
                         }
@@ -914,7 +1041,7 @@ private fun PauseLayer(state: PlayerUiState) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PlayerGlyph(PlayerIcon.Pause, Color.White, 15.px)
-                    PText(stringResource(R.string.toob_paused).uppercase(), 19, weight = 700, spacing = 0.12f, modifier = Modifier.padding(start = 8.px))
+                    PText(stringResource(R.string.toob_paused).uppercase(), 20, weight = 700, spacing = 0.12f, modifier = Modifier.padding(start = 8.px))
                 }
                 if (chapter.isNotBlank()) {
                     PText(chapter.uppercase(), 22, weight = 700, color = Color.White.copy(alpha = 0.85f), spacing = 0.2f, modifier = Modifier.padding(start = 14.px).width(800.px))
@@ -949,6 +1076,25 @@ private fun PauseLayer(state: PlayerUiState) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.px).background(Color.White.copy(alpha = 0.2f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Red))
         }
+    }
+}
+
+@Composable
+private fun PauseSign(state: PlayerUiState) {
+    val on by remember { derivedStateOf { state.paused && !state.visible && !state.pauseOverlay && !state.endCard && !state.startLoading && !state.buffering } }
+    val alpha = animateFloatAsState(if (on) 1f else 0f, tween(350), label = "pauseSign")
+    val show by remember { derivedStateOf { on || alpha.value > 0.01f } }
+    if (!show) return
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(top = 60.px, start = 60.px)
+                .graphicsLayer { this.alpha = alpha.value; compositingStrategy = CompositingStrategy.ModulateAlpha }
+                .size(72.px)
+                .background(Color(0xA6101014), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { PlayerGlyph(PlayerIcon.Pause, Color.White, 28.px) }
     }
 }
 
@@ -1024,11 +1170,11 @@ private fun PillBody(pill: SkipPill, focused: Boolean, modifier: Modifier) {
 private fun FlashLayer(state: PlayerUiState) {
     val token = state.flashToken
     if (token == 0) return
-    key(token) { FlashIcon(state.flashKind) }
+    key(token) { FlashIcon(state.flashKind, state.seekSeconds) }
 }
 
 @Composable
-private fun FlashIcon(kind: Int) {
+private fun FlashIcon(kind: Int, seekSeconds: Int) {
     val p = remember { Animatable(0f) }
     var done by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -1063,7 +1209,10 @@ private fun FlashIcon(kind: Int) {
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.52f)),
             contentAlignment = Alignment.Center,
-        ) { PlayerGlyph(icon, Color.White, 68.px) }
+        ) {
+            if (icon == PlayerIcon.Back10 || icon == PlayerIcon.Forward10) SeekGlyph(icon, seekSeconds, { Color.White }, 68.px)
+            else PlayerGlyph(icon, Color.White, 68.px)
+        }
     }
 }
 

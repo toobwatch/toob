@@ -5,7 +5,6 @@ import android.util.Xml;
 import watch.toob.mediaserviceinterfaces.data.MediaItem;
 import watch.toob.sharedutils.helpers.DateHelper;
 import watch.toob.sharedutils.helpers.Helpers;
-import watch.toob.googlecommon.common.helpers.ServiceHelper;
 import watch.toob.googlecommon.common.helpers.YouTubeHelper;
 import watch.toob.youtubeapi.service.data.YouTubeMediaItem;
 
@@ -30,6 +29,8 @@ public class YouTubeRssParser {
     private static final String TAG_DESCRIPTION = "media:description";
     private static final String TAG_COMMUNITY = "media:community";
     private static final String TAG_STATISTICS = "media:statistics";
+    private static final String TAG_LINK = "link";
+    private static final String SHORTS_PATH = "/shorts/";
     private static final String TAG_AUTHOR = "author";
     private static final String TAG_AUTHOR_NAME = "name";
     private InputStream mContent;
@@ -129,6 +130,10 @@ public class YouTubeRssParser {
                 case TAG_MEDIA_GROUP:
                     readMediaGroup(item);
                     break;
+                case TAG_LINK:
+                    String link = readTagAttribute(TAG_LINK, "href");
+                    item.setShorts(link != null && link.contains(SHORTS_PATH));
+                    break;
                 case TAG_AUTHOR:
                     readAuthor(item);
                     break;
@@ -140,8 +145,7 @@ public class YouTubeRssParser {
 
         if (item.getSecondTitle() == null) {
             item.setSecondTitle(YouTubeHelper.createInfo(
-                    item.getAuthor(), ServiceHelper.prettyCount(item.getViewCount()),
-                        DateHelper.toShortDate(item.getPublishedDate(), true, true, false)));
+                    item.getAuthor(), RssTexts.views(item.getViewCount()), RssTexts.age(item.getPublishedDate())));
         }
 
         return item;

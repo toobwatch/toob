@@ -115,6 +115,10 @@ public class UiOptionItem implements OptionItem {
         return null;
     }
 
+    public void setTitle(CharSequence title) {
+        mTitle = title;
+    }
+
     @Override
     public int getId() {
         return mId;
@@ -133,6 +137,10 @@ public class UiOptionItem implements OptionItem {
     @Override
     public boolean isSelected() {
         return mIsSelected;
+    }
+
+    public void setSelected(boolean isSelected) {
+        mIsSelected = isSelected;
     }
 
     @Override

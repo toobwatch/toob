@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package watch.toob.tv.redesign.phone
 
 import androidx.activity.compose.BackHandler
@@ -5,11 +7,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,22 +46,25 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import watch.toob.common.app.models.data.Video
+import watch.toob.common.app.models.local.LocalSubscriptions
 import watch.toob.tv.R
 import watch.toob.tv.redesign.channel.ChannelController
 import watch.toob.tv.redesign.channel.ChannelUiState
 import watch.toob.tv.redesign.ui.AppColors
 import watch.toob.tv.redesign.ui.InterFamily
 import watch.toob.tv.redesign.ui.RemoteImage
+import watch.toob.tv.redesign.ui.loadErrorText
 import watch.toob.tv.redesign.ui.staggerIn
+import watch.toob.tv.redesign.youtube.applyTitle
 
 @Composable
-internal fun ChannelPage(controller: ChannelController, m: PageMetrics, back: Boolean, onBack: () -> Unit) {
+internal fun ChannelPage(controller: ChannelController, m: PageMetrics, back: Boolean, bellOn: (String) -> Boolean, onBell: (String, String) -> Unit, onBack: () -> Unit) {
     val state = controller.state
     val presenter = controller.presenter
     val actions = remember(controller) {
         CardActions(
             open = { card -> state.video(card)?.let(presenter::onVideoItemClicked) },
-            menu = { card -> state.video(card)?.let(presenter::onVideoItemLongClicked) },
+            menu = controller::openMenu,
         )
     }
     BackHandler(enabled = back) {
@@ -66,18 +74,21 @@ internal fun ChannelPage(controller: ChannelController, m: PageMetrics, back: Bo
             else -> onBack()
         }
     }
+    val failed = state.rows.isEmpty() && state.settled && state.failed && !state.blocked
     Box(Modifier.fillMaxSize().background(Ink)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = m.bottom + 24.dp)) {
-            item(key = "head") { ChannelHead(controller, m) }
+        if (failed) Centered(m) { Notice(stringResource(R.string.toob_error_title), loadErrorText(), stringResource(R.string.toob_retry)) { controller.retry() } }
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = m.bottom + 24.dp)) {
+            item(key = "head") { ChannelHead(controller, m, bellOn, onBell) }
+            if (state.blocked) return@LazyColumn
             if (state.rows.isEmpty()) item(key = "empty") {
                 if (!state.settled) LoadingFeed()
-                else Notice(stringResource(R.string.toob_empty_title), stringResource(R.string.toob_channel_empty), null, Modifier.padding(top = 60.dp))
+                else Notice(stringResource(R.string.toob_empty_title), stringResource(R.string.toob_channel_empty), stringResource(R.string.toob_retry), Modifier.padding(top = 60.dp)) { controller.retry() }
             }
             channelRows(state, m, actions, presenter::onScrollEnd)
         }
-        Box(Modifier.fillMaxWidth().height(m.top + 60.dp).background(Brush.verticalGradient(0f to Color(0xE6050505), .5f to Color(0x99050505), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxWidth().height(m.top + 60.dp).background(Brush.verticalGradient(0f to Color(0xE60F0F0F), .5f to Color(0x990F0F0F), 1f to Color.Transparent)))
         Box(Modifier.padding(start = m.side - 8.dp, top = m.top + 8.dp)) {
-            RoundButton(PhoneIcons.left, stringResource(R.string.toob_back), 42.dp, 21.dp, fill = Color(0xA6050505), onClick = onBack)
+            RoundButton(PhoneIcons.left, stringResource(R.string.toob_back), 42.dp, 21.dp, fill = Color(0xA60F0F0F), onClick = onBack)
         }
     }
 }
@@ -89,7 +100,7 @@ internal fun UploadsPage(controller: UploadsController, m: PageMetrics, back: Bo
     val actions = remember(controller) {
         CardActions(
             open = { card -> state.video(card)?.let(presenter::onVideoItemClicked) },
-            menu = { card -> state.video(card)?.let(presenter::onVideoItemLongClicked) },
+            menu = { card -> state.video(card)?.let { applyTitle(it); presenter.onVideoItemLongClicked(it) } },
         )
     }
     BackHandler(enabled = back, onBack = onBack)
@@ -97,14 +108,22 @@ internal fun UploadsPage(controller: UploadsController, m: PageMetrics, back: Bo
     Box(Modifier.fillMaxSize().background(Ink)) {
         when {
             items.isEmpty() && !state.settled -> LoadingFeed(Modifier.padding(top = m.top + 72.dp))
-            items.isEmpty() -> Centered(m) { Notice(stringResource(R.string.toob_empty_title), stringResource(R.string.toob_channel_empty), null) }
+            items.isEmpty() && state.failed -> Centered(m) { Notice(stringResource(R.string.toob_error_title), loadErrorText(), stringResource(R.string.toob_retry)) { controller.retry() } }
+            items.isEmpty() -> Centered(m) {
+                val playlist = presenter.channel?.takeIf { it.isPlaylistAsChannel || it.hasPlaylist() }?.title.orEmpty()
+                Notice(
+                    stringResource(R.string.toob_empty_title),
+                    if (playlist.isBlank()) stringResource(R.string.toob_channel_empty) else stringResource(R.string.toob_empty_section, playlist),
+                    stringResource(R.string.toob_retry),
+                ) { controller.retry() }
+            }
             else -> CardGrid(items, m, 60.dp, actions, compact = true, head = {
                 Txt(state.rows.firstOrNull()?.row?.title.orEmpty(), 30f, weight = 900, lines = 2, line = 1.05f, spacing = -.05f)
             }) { state.video(items.last())?.let(presenter::onScrollEnd) }
         }
-        Box(Modifier.fillMaxWidth().height(m.top + 60.dp).background(Brush.verticalGradient(0f to Color(0xE6050505), .5f to Color(0x99050505), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxWidth().height(m.top + 60.dp).background(Brush.verticalGradient(0f to Color(0xE60F0F0F), .5f to Color(0x990F0F0F), 1f to Color.Transparent)))
         Box(Modifier.padding(start = m.side - 8.dp, top = m.top + 8.dp)) {
-            RoundButton(PhoneIcons.left, stringResource(R.string.toob_back), 42.dp, 21.dp, fill = Color(0xA6050505), onClick = onBack)
+            RoundButton(PhoneIcons.left, stringResource(R.string.toob_back), 42.dp, 21.dp, fill = Color(0xA60F0F0F), onClick = onBack)
         }
     }
 }
@@ -125,27 +144,32 @@ private fun LazyListScope.channelRows(state: ChannelUiState, m: PageMetrics, act
 }
 
 @Composable
-private fun ChannelHead(controller: ChannelController, m: PageMetrics) {
+private fun ChannelHead(controller: ChannelController, m: PageMetrics, bellOn: (String) -> Boolean, onBell: (String, String) -> Unit) {
     val state = controller.state
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(if (m.wide) 300.dp else 230.dp)) {
             RemoteImage(listOf(state.bannerUrl ?: state.avatarUrl), null, Modifier.fillMaxSize(), placeholder = Color(0xFF1A1A1D), decodeWidth = 1280, decodeHeight = 480)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66050505), .4f to Color(0x33050505), 1f to Ink)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x660F0F0F), .4f to Color(0x330F0F0F), 1f to Ink)))
         }
         Column(Modifier.padding(start = m.side, end = m.side, top = if (m.wide) 200.dp else 150.dp, bottom = 28.dp).staggerIn(60, dy = 40f)) {
             Avatar(state.avatarUrl, state.name, 78.dp)
             Txt(state.name, 34f, Modifier.padding(top = 14.dp), weight = 900, lines = 2, line = 1.02f, spacing = -.055f)
-            val info = listOfNotNull(state.handle, state.subscribers, state.videoCount).filter { it.isNotBlank() }.distinct().joinToString("  ·  ")
+            val info = listOfNotNull(if (state.blocked) stringResource(R.string.channel_blocked) else null, state.handle, state.subscribers, state.videoCount).filter { it.isNotBlank() }.distinct().joinToString("  ·  ")
             if (info.isNotBlank()) Txt(info, 13.5f, Modifier.padding(top = 8.dp), color = Dim, weight = 600, lines = 2, line = 1.4f)
-            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state.subscribed) GlassButton(stringResource(R.string.toob_subscribed), PhoneIcons.check, height = 46.dp) { controller.toggleSubscribe() }
+            FlowRow(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (state.blocked) WhiteButton(stringResource(R.string.dialog_unblock_channel), height = 46.dp) { controller.unblock() }
+                else if (state.subscribed) GlassButton(stringResource(R.string.toob_subscribed), PhoneIcons.check, height = 46.dp) { controller.toggleSubscribe() }
                 else WhiteButton(stringResource(R.string.toob_subscribe), height = 46.dp) { controller.toggleSubscribe() }
                 val fill = Color.White.copy(alpha = .16f)
-                RoundButton(PhoneIcons.search, stringResource(R.string.toob_channel_search), 46.dp, 19.dp, fill = fill) { state.searchOpen = !state.searchOpen }
-                RoundButton(PhoneIcons.sliders, stringResource(R.string.toob_channel_sort), 46.dp, 19.dp, fill = fill) { controller.presenter.onSearchSettingsClicked() }
+                val id = controller.presenter.channelId
+                if (!state.blocked) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (state.subscribed && LocalSubscriptions.isActive && id != null && !id.startsWith("@")) BellButton(bellOn(id), 46.dp, 20.dp, fill) { onBell(id, state.name) }
+                    RoundButton(PhoneIcons.search, stringResource(R.string.toob_channel_search), 46.dp, 19.dp, fill = fill) { state.searchOpen = !state.searchOpen }
+                    RoundButton(PhoneIcons.sliders, stringResource(R.string.toob_channel_sort), 46.dp, 19.dp, fill = fill) { controller.presenter.onSearchSettingsClicked() }
+                }
             }
-            if (state.searchOpen) ChannelSearchField { state.searchOpen = false; controller.submitSearch(it) }
-            state.searchQuery?.let { q ->
+            if (state.searchOpen && !state.blocked) ChannelSearchField { state.searchOpen = false; controller.submitSearch(it) }
+            state.searchQuery?.takeIf { !state.blocked }?.let { q ->
                 Box(Modifier.padding(top = 16.dp)) { Pill(stringResource(R.string.toob_channel_search_query, q), PhoneIcons.close, on = true) { controller.clearSearch() } }
             }
         }
@@ -159,14 +183,14 @@ private fun ChannelSearchField(onSubmit: (String) -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { focus.requestFocus() }
     Row(
-        Modifier.padding(top = 16.dp).fillMaxWidth().height(52.dp).background(Color(0xFF1C1C1F), CircleShape).padding(horizontal = 18.dp),
+        Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 52.dp).background(Chip, CircleShape).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Glyph(PhoneIcons.search, 19.dp, Dim)
         Box(Modifier.weight(1f)) {
             if (text.isEmpty()) Txt(stringResource(R.string.toob_channel_search_title), 16f, weight = 600, color = Color.White.copy(alpha = .38f))
             BasicTextField(
-                text, { text = it.take(80) }, Modifier.fillMaxWidth().focusRequester(focus),
+                text, { text = it.take(80) }, Modifier.fillMaxWidth().focusRequester(focus).onEnter { if (text.isNotBlank()) { keyboard?.hide(); onSubmit(text.trim()) } },
                 textStyle = TextStyle(color = Color.White, fontFamily = InterFamily, fontSize = 16.sp, fontWeight = FontWeight.Bold),
                 singleLine = true, cursorBrush = SolidColor(AppColors.Accent), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) { keyboard?.hide(); onSubmit(text.trim()) } }),

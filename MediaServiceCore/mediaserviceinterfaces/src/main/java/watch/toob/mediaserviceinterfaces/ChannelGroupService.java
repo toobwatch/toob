@@ -22,5 +22,11 @@ public interface ChannelGroupService {
     Observable<List<ItemGroup>> importGroupsObserve(Uri uri);
     Observable<List<ItemGroup>> importGroupsObserve(File file);
     void exportData(String data);
+    ItemGroup getSubscriptionGroup();
+    void replaceSubscriptions(List<Item> channels);
+    List<Item> getSignedOutSubscriptions();
+    void setSignedOutSubscriptions(List<Item> channels);
+    ItemGroup getNotificationGroup();
+    void persistNow();
     boolean isEmpty();
 }

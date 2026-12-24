@@ -1,4 +1,7 @@
-- Videos starten deutlich schneller, und lange Hänger beim Laden sind behoben.
-- Neues Logo und ein kurzes Intro beim Start auf dem Fernseher.
-- Der Bildschirmschoner ist jetzt standardmäßig aus. Unter Einstellungen > Allgemein kannst du ihn einschalten und wählen, wann er startet.
-- Neue Ladeanimation, und Titel im Player sind bei hellen Videos besser lesbar.
+- Abos, Verlauf, Weiterschauen und Favoriten gehen jetzt ohne Konto. Alles bleibt auf deinem Gerät.
+- Einstellungen und Abos per QR-Code oder Zahlencode auf ein anderes Gerät übertragen.
+- Neue Videos deiner Kanäle: Glocke einschalten und eine Mitteilung aufs Handy bekommen, ohne Konto.
+- Auf Wunsch eine Startseite mit großen Kacheln auf dem Fernseher.
+- „Handy verbinden“ ist auf dem Fernseher jetzt oben in der Leiste zu finden.
+- iPhone: DeArrow, Schlaftimer, einzelne SponsorBlock-Arten und eine Spracheinstellung.
+- Keine Werbung mehr in Shorts auf dem Fernseher und viele Fehler behoben.

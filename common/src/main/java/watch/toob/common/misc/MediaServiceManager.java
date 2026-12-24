@@ -19,6 +19,7 @@ import watch.toob.mediaserviceinterfaces.data.PlaylistInfo;
 import watch.toob.sharedutils.helpers.MessageHelpers;
 import watch.toob.sharedutils.mylogger.Log;
 import watch.toob.sharedutils.rx.RxHelper;
+import watch.toob.common.R;
 import watch.toob.common.app.models.data.Video;
 import watch.toob.common.app.models.data.VideoGroup;
 import watch.toob.common.app.models.playback.service.VideoStateService;
@@ -231,9 +232,26 @@ public class MediaServiceManager implements OnAccountChange {
     }
 
     public void loadChannelPlaylist(Video item, OnMediaGroup callback) {
+        boolean[] received = {false};
+
         loadChannelRows(
                 item,
-                mediaGroupList -> callback.onMediaGroup(mediaGroupList.get(0))
+                mediaGroupList -> {
+                    if (!received[0]) {
+                        received[0] = true;
+                        callback.onMediaGroup(mediaGroupList.isEmpty() ? null : mediaGroupList.get(0));
+                    }
+                },
+                error -> {
+                    if (!received[0]) {
+                        callback.onMediaGroup(null);
+                    }
+                },
+                () -> {
+                    if (!received[0]) {
+                        callback.onMediaGroup(null);
+                    }
+                }
         );
     }
 
@@ -480,7 +498,7 @@ public class MediaServiceManager implements OnAccountChange {
                 }
                 Utils.postDelayed(() -> ChannelPresenter.instance(context).updateRows(groups), 100);
             } else {
-                MessageHelpers.showMessage(context, "Unknown type of channel");
+                MessageHelpers.showMessage(context, R.string.toob_cant_open);
             }
         }, error -> LoadingManager.showLoading(context, false), () -> LoadingManager.showLoading(context, false));
     }

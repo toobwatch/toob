@@ -12,12 +12,16 @@ public class Playlist {
     private final int mPlaylistMaxSize;
     private final List<Video> mPlaylist;
     private final List<Video> mSyncedItems;
+    private final List<Video> mQueued;
+    private final List<Video> mPlayNext;
     private int mCurrentIndex;
     private static Playlist sInstance;
 
     private Playlist() {
         mPlaylist = new ArrayList<>();
         mSyncedItems = new ArrayList<>();
+        mQueued = new ArrayList<>();
+        mPlayNext = new ArrayList<>();
         mCurrentIndex = -1;
         mPlaylistMaxSize = Utils.isEnoughRam() ? HIGH_RAM_PLAYLIST_MAX_SIZE : LOW_RAM_PLAYLIST_MAX_SIZE;
     }
@@ -32,6 +36,8 @@ public class Playlist {
 
     public void clear() {
         mPlaylist.clear();
+        mQueued.clear();
+        mPlayNext.clear();
         mCurrentIndex = -1;
     }
 
@@ -70,6 +76,54 @@ public class Playlist {
         stripPrevItem();
     }
 
+    public void addToQueue(Video video) {
+        if (Video.isEmpty(video)) {
+            return;
+        }
+
+        add(video);
+
+        if (!video.equals(getCurrent()) && !mQueued.contains(video)) {
+            mQueued.add(video);
+        }
+    }
+
+    public void start(Video video) {
+        if (Video.isEmpty(video)) {
+            return;
+        }
+
+        add(video);
+
+        mQueued.remove(video);
+        mPlayNext.remove(video);
+
+        List<Video> waiting = new ArrayList<>();
+
+        for (Video item : mPlaylist) {
+            if (mQueued.contains(item)) {
+                waiting.add(item);
+            }
+        }
+
+        for (Video item : waiting) {
+            moveToEnd(item);
+        }
+
+        mQueued.retainAll(waiting);
+        mPlayNext.retainAll(waiting);
+    }
+
+    private void moveToEnd(Video video) {
+        int index = mPlaylist.indexOf(video);
+        Video item = mPlaylist.remove(index);
+        mPlaylist.add(item);
+
+        if (index < mCurrentIndex) {
+            mCurrentIndex--;
+        }
+    }
+
     public void next(Video video) {
         if (Video.isEmpty(video)) {
             return;
@@ -83,7 +137,13 @@ public class Playlist {
             return;
         }
 
+        while (nextIdx < mPlaylist.size() && mPlayNext.contains(mPlaylist.get(nextIdx))) {
+            nextIdx++;
+        }
+
         mPlaylist.add(nextIdx, video);
+        mQueued.add(video);
+        mPlayNext.add(video);
 
         trimPlaylist();
         stripPrevItem();
@@ -93,6 +153,9 @@ public class Playlist {
         if (Video.isEmpty(video)) {
             return;
         }
+
+        mQueued.remove(video);
+        mPlayNext.remove(video);
 
         int index = mPlaylist.indexOf(video);
 
@@ -152,9 +215,11 @@ public class Playlist {
 
         if (currentPosition >= 0) {
             mCurrentIndex = currentPosition;
+            mQueued.remove(video);
+            mPlayNext.remove(video);
         } else {
-            add(video);
-            mCurrentIndex = mPlaylist.size() - 1;
+            start(video);
+            mCurrentIndex = mPlaylist.indexOf(video);
         }
     }
 

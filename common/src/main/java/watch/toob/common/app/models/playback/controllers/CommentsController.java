@@ -11,6 +11,7 @@ import watch.toob.sharedutils.helpers.MessageHelpers;
 import watch.toob.sharedutils.mylogger.Log;
 import watch.toob.sharedutils.rx.RxHelper;
 import watch.toob.common.R;
+import watch.toob.common.app.models.data.Video;
 import watch.toob.common.app.models.playback.BasePlayerController;
 import watch.toob.common.app.models.playback.ui.CommentsReceiver;
 import watch.toob.common.app.models.playback.ui.CommentsReceiver.Backup;
@@ -26,6 +27,7 @@ public class CommentsController extends BasePlayerController {
     private String mCommentsKey;
     private String mTitle;
     private Pair<String, Backup> mBackup;
+    private boolean mHasMetadata;
 
     public CommentsController() {
     }
@@ -37,7 +39,25 @@ public class CommentsController extends BasePlayerController {
     }
 
     @Override
+    public void onNewVideo(Video item) {
+        mHasMetadata = false;
+    }
+
+    public boolean hasMetadata() {
+        return mHasMetadata;
+    }
+
+    public boolean isLiveChat() {
+        return mLiveChatKey != null;
+    }
+
+    public String getCommentsKey() {
+        return mCommentsKey;
+    }
+
+    @Override
     public void onMetadata(MediaItemMetadata metadata) {
+        mHasMetadata = metadata != null;
         mLiveChatKey = metadata != null && metadata.getLiveChatKey() != null ? metadata.getLiveChatKey() : null;
         mCommentsKey = metadata != null && metadata.getCommentsKey() != null ? metadata.getCommentsKey() : null;
         mTitle = metadata != null ? metadata.getTitle() : null;

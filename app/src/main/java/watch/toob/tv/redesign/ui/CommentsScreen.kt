@@ -174,11 +174,25 @@ fun ToobCommentsScreen(
         return true
     }
 
+    val loadingText = stringResource(R.string.toob_comments_loading)
+    val emptyText = stringResource(R.string.toob_comments_none_title)
+    val likedText = spokenText(stringResource(R.string.toob_like), stringResource(R.string.toob_speak_selected))
+    fun speak(): String? {
+        val l = state.comments.lastOrNull() ?: return null
+        val card = l.items.getOrNull(l.focus)
+        return when {
+            l.loading -> loadingText
+            card == null -> emptyText
+            else -> spokenText(card.author, card.text, card.date, card.likes, likedText.takeIf { card.liked }, card.replies)
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
             .focusRequester(focusReq)
             .focusable()
+            .spoken(::speak)
             .onPreviewKeyEvent { handle(it) }
     ) {
         if (level == null) return@Box
@@ -239,7 +253,7 @@ private fun CommentsLevelView(level: CommentsLevel, hold: () -> Float, bump: () 
             Column(Modifier.padding(start = 42.dp, end = 28.dp, top = 44.dp).fillMaxWidth()) {
                 CmText(
                     (parent?.author ?: stringResource(R.string.toob_comments_eyebrow)).uppercase(), 10f, FontWeight.Bold, CmRed,
-                    spacing = 0.16f.em, modifier = Modifier.height(13.dp),
+                    spacing = 0.16f.em, modifier = Modifier.height(13.dp * textRoom()),
                 )
                 CmText(
                     stringResource(if (parent != null) R.string.toob_comments_replies_title else R.string.toob_comments_title),
@@ -276,8 +290,9 @@ private fun CommentsLevelView(level: CommentsLevel, hold: () -> Float, bump: () 
             if (focused?.replies != null) hints += stringResource(R.string.toob_comments_hint_open)
             if (focused != null) hints += stringResource(R.string.toob_comments_hint_like)
             hints += stringResource(if (parent != null) R.string.toob_comments_hint_back else R.string.toob_comments_hint_close)
+            val large = LocalDensity.current.fontScale > 1f
             CmText(
-                hints.joinToString("   ·   "), 10.5f, FontWeight.SemiBold, Color.White.copy(alpha = 0.45f),
+                hints.joinToString("   ·   "), 10.5f, FontWeight.SemiBold, Color.White.copy(alpha = 0.45f), maxLines = if (large) 2 else 1, lineHeight = if (large) 1.25f else 0f,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 42.dp, end = 28.dp, bottom = 24.dp),
             )
         }

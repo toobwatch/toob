@@ -12,7 +12,6 @@ import watch.toob.leanbackassistant.R;
 @RequiresApi(21)
 public class RecommendationBuilder {
     public static final String CHANNEL_ID = NotificationCompat.CATEGORY_RECOMMENDATION;
-    public static final String CHANNEL_NAME = "Recommendations";
     private String mTitle;
     private String mDescription;
     private Context mContext;

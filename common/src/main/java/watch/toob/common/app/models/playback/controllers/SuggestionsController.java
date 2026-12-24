@@ -28,6 +28,7 @@ import watch.toob.common.app.presenters.AppDialogPresenter;
 import watch.toob.common.app.presenters.PlaybackPresenter;
 import watch.toob.common.misc.BrowseProcessorManager;
 import watch.toob.common.misc.MediaServiceManager;
+import watch.toob.common.prefs.BlockedChannelData;
 import watch.toob.common.prefs.GeneralData;
 import watch.toob.common.utils.Utils;
 import watch.toob.youtubeapi.service.YouTubeServiceManager;
@@ -50,6 +51,15 @@ public class SuggestionsController extends BasePlayerController {
     private final Runnable mChapterHandler = this::startChapterNotificationServiceIfNeededInt;
     private static final int MAX_PLAYLIST_CONTINUATIONS = 20;
     private static final int CHAPTER_NOTIFICATION_Id = 565;
+    private static final int SHORTS_ROW_AHEAD = 5;
+    private static final int SHORTS_ROW_PAGES = 5;
+    private Disposable mShortsRowAction;
+    private VideoGroup mLoadingShortsRow;
+    private Runnable mOnShortsRow;
+    private int mShortsRowIndex;
+    private VideoGroup mShortsRow;
+    private Video mShortsRowVideo;
+    private Video mQueuedShort;
 
     private interface OnVideoGroup {
         void onVideoGroup(VideoGroup group);
@@ -69,21 +79,26 @@ public class SuggestionsController extends BasePlayerController {
     @Override
     public void onNewVideo(Video video) {
         disposeActions();
+        mOnShortsRow = null;
+        followShortsRow(video);
     }
 
     @Override
     public void onVideoLoaded(Video item) {
         loadSuggestions(item);
+        prepareShortsRow(item);
     }
 
     @Override
     public void onEngineReleased() {
         disposeActions();
+        disposeShortsRow();
     }
 
     @Override
     public void onFinish() {
         disposeActions();
+        disposeShortsRow();
     }
 
     @Override
@@ -94,6 +109,11 @@ public class SuggestionsController extends BasePlayerController {
         }
 
         VideoGroup group = item.getGroup();
+
+        if (group != null && group == getShortsRow(getVideo())) {
+            continueShortsRow(null);
+            return;
+        }
 
         continueGroup(group);
     }
@@ -258,9 +278,6 @@ public class SuggestionsController extends BasePlayerController {
                         error -> {
                             String message = error.getMessage();
                             Log.e(TAG, "loadSuggestions error: %s", message);
-                            if (!Helpers.containsAny(message, "fromNullable result is null")) {
-                                MessageHelpers.showLongMessage(getContext(), "loadSuggestions error: %s", message);
-                            }
                             error.printStackTrace();
                         }
                 );
@@ -275,10 +292,14 @@ public class SuggestionsController extends BasePlayerController {
 
         Video result = null;
         Video next = Playlist.instance().getNext();
+        VideoGroup shortsRow = getShortsRow(getVideo());
+        Video nextShort = findInShortsRow(shortsRow, getVideo(), 1);
 
         if (next != null) {
             next.fromQueue = true;
             result = next;
+        } else if (nextShort != null || hasMoreShorts(shortsRow)) {
+            result = nextShort;
         } else if (!getVideo().isShuffled &&
                 Helpers.startsWith(getVideo().getPlaylistId(), "RD") &&
                 getVideo().hasNextPlaylist()) {
@@ -297,7 +318,7 @@ public class SuggestionsController extends BasePlayerController {
             return null;
         }
 
-        Video result = getPreviousFromGroup(getVideo());
+        Video result = getVideo().belongsToShortsRow() ? findInShortsRow(getVideo().getGroup(), getVideo(), -1) : getPreviousFromGroup(getVideo());
 
         if (result == null) {
             Video previous = Playlist.instance().getPrevious();
@@ -309,6 +330,168 @@ public class SuggestionsController extends BasePlayerController {
         }
 
         return result;
+    }
+
+    public boolean continueShortsRow(Runnable onDone) {
+        VideoGroup row = getShortsRow(getVideo());
+
+        if (getPlayer() == null || !hasMoreShorts(row)) {
+            return false;
+        }
+
+        if (onDone != null) {
+            mOnShortsRow = onDone;
+            getPlayer().showProgressBar(true);
+        }
+
+        if (row != mLoadingShortsRow || !RxHelper.isAnyActionRunning(mShortsRowAction)) {
+            loadShortsRowPage(row, SHORTS_ROW_PAGES);
+        }
+
+        return true;
+    }
+
+    private void loadShortsRowPage(VideoGroup row, int pages) {
+        RxHelper.disposeActions(mShortsRowAction);
+        mLoadingShortsRow = row;
+
+        int size = row.getSize();
+        boolean[] received = {false};
+
+        mShortsRowAction = mContentService.continueGroupObserve(row.getMediaGroup())
+                .subscribe(
+                        page -> {
+                            received[0] = true;
+                            VideoGroup.from(row, page);
+                        },
+                        error -> {
+                            Log.e(TAG, "loadShortsRowPage error: %s", error.getMessage());
+                            onShortsRowLoaded(row);
+                        },
+                        () -> {
+                            if (!received[0]) {
+                                VideoGroup.from(row, (MediaGroup) null);
+                            }
+
+                            if (row.getSize() == size && hasMoreShorts(row) && pages > 1) {
+                                loadShortsRowPage(row, pages - 1);
+                            } else {
+                                onShortsRowLoaded(row);
+                            }
+                        }
+                );
+    }
+
+    private void onShortsRowLoaded(VideoGroup row) {
+        Runnable onDone = mOnShortsRow;
+        mOnShortsRow = null;
+
+        if (getPlayer() == null || getShortsRow(getVideo()) != row) {
+            return;
+        }
+
+        if (onDone != null) {
+            getPlayer().showProgressBar(false);
+            onDone.run();
+            return;
+        }
+
+        if (isShortsRowShown()) {
+            getPlayer().updateSuggestions(row);
+            mBrowseProcessor.process(row);
+        }
+
+        getPlayer().setNextTitle(getNext());
+    }
+
+    private void prepareShortsRow(Video video) {
+        VideoGroup row = getShortsRow(video);
+
+        if (row == null) {
+            return;
+        }
+
+        int index = row.indexOf(video);
+
+        if (row.getSize() - (index >= 0 ? index : mShortsRowIndex) <= SHORTS_ROW_AHEAD) {
+            continueShortsRow(null);
+        }
+    }
+
+    private void followShortsRow(Video video) {
+        if (video != null && video.belongsToShortsRow()) {
+            mShortsRow = video.getGroup();
+            mShortsRowVideo = video;
+            mQueuedShort = null;
+        } else if (video != null && mShortsRow != null && video.isShorts && (video.fromQueue || video.equals(mQueuedShort))) {
+            mQueuedShort = video;
+        } else {
+            mShortsRow = null;
+            mShortsRowVideo = null;
+            mQueuedShort = null;
+        }
+    }
+
+    private void disposeShortsRow() {
+        RxHelper.disposeActions(mShortsRowAction);
+        mLoadingShortsRow = null;
+        mOnShortsRow = null;
+    }
+
+    private VideoGroup getShortsRow(Video video) {
+        if (video == null) {
+            return null;
+        }
+
+        return video.belongsToShortsRow() ? video.getGroup() : video.equals(mQueuedShort) ? mShortsRow : null;
+    }
+
+    private boolean hasMoreShorts(VideoGroup row) {
+        return row != null && !TextUtils.isEmpty(row.getNextPageKey());
+    }
+
+    private boolean isShortsRowShown() {
+        return !GeneralData.instance(getContext()).isChildModeEnabled() && !getPlayerTweaksData().isSuggestionsDisabled();
+    }
+
+    private Video findInShortsRow(VideoGroup row, Video current, int step) {
+        if (row == null || current == null) {
+            return null;
+        }
+
+        int index = row.indexOf(current);
+
+        if (index < 0) {
+            index = row.indexOf(mShortsRowVideo);
+        }
+
+        if (index >= 0) {
+            mShortsRowIndex = index;
+        } else {
+            index = step > 0 ? mShortsRowIndex - 1 : mShortsRowIndex;
+        }
+
+        for (int i = index + step; i >= 0 && i < row.getSize(); i += step) {
+            Video item = row.get(i);
+
+            if (item.hasVideo() && !item.isUpcoming && !BlockedChannelData.instance(getContext()).containsChannel(item.channelId, item.getAuthor())) {
+                return item;
+            }
+        }
+
+        return null;
+    }
+
+    private void appendShortsRow(VideoGroup row, Video video) {
+        mNextSectionVideo = null;
+
+        if (isShortsRowShown()) {
+            row.setPosition(-1);
+            getPlayer().updateSuggestions(row);
+            getPlayer().focusSuggestedItem(video);
+        }
+
+        getPlayer().setNextTitle(getNext());
     }
 
     private Video getPreviousFromGroup(Video current) {
@@ -394,7 +577,7 @@ public class SuggestionsController extends BasePlayerController {
                 break;
             }
 
-            if (groupIndex == 0 && video.isSectionPlaylistEnabled(getContext()) && video.belongsToSamePlaylistGroup()) {
+            if (groupIndex == 0 && getShortsRow(video) == null && video.isSectionPlaylistEnabled(getContext()) && video.belongsToSamePlaylistGroup()) {
                 continue;
             }
 
@@ -411,7 +594,7 @@ public class SuggestionsController extends BasePlayerController {
                 getPlayer().updateSuggestions(videoGroup);
                 mBrowseProcessor.process(videoGroup);
 
-                if (groupIndex == 0) {
+                if (groupIndex == 0 && getShortsRow(video) == null) {
                     focusAndContinueIfNeeded(videoGroup);
                 } else {
                     continueGroupIfNeeded(videoGroup);
@@ -553,6 +736,13 @@ public class SuggestionsController extends BasePlayerController {
 
     private void appendSectionPlaylistIfNeeded(Video video) {
         if (getPlayer() == null) {
+            return;
+        }
+
+        VideoGroup shortsRow = getShortsRow(video);
+
+        if (shortsRow != null) {
+            appendShortsRow(shortsRow, video);
             return;
         }
 

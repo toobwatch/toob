@@ -1,4 +1,7 @@
-- Videos start much faster, and long stalls while loading are fixed.
-- New logo and a short intro when the app starts on your TV.
-- The screensaver is now off by default. You can turn it on and choose when it starts under Settings > General.
-- New loading animation, and titles in the player are easier to read on bright videos.
+- Subscriptions, watch history, Continue Watching and favorites now work without an account. Everything stays on your device.
+- Move your settings and subscriptions to another device with a QR code or a number code.
+- New videos from your channels: turn on the bell to get a notification on your phone, no account needed.
+- Optional home screen with large thumbnails on your TV.
+- "Connect phone" is now easy to find at the top of the TV screen.
+- iPhone: DeArrow, sleep timer, choice of SponsorBlock segments and a language setting.
+- Ads in Shorts on TV are gone, plus many bug fixes.

@@ -14,9 +14,13 @@ import watch.toob.common.app.models.playback.ui.UiOptionItem;
 import watch.toob.common.app.presenters.AppDialogPresenter;
 import watch.toob.common.app.presenters.base.BasePresenter;
 import watch.toob.common.app.presenters.service.SidebarService;
+import watch.toob.common.app.views.TransferView;
+import watch.toob.common.app.views.ViewManager;
 import watch.toob.common.misc.BackupAndRestoreManager;
+import watch.toob.common.misc.DeviceKind;
 import watch.toob.common.misc.LocalDriveBackupWorker;
 import watch.toob.common.prefs.GeneralData;
+import watch.toob.common.transfer.TransferGate;
 import watch.toob.common.utils.AppDialogUtil;
 
 import java.util.ArrayList;
@@ -105,10 +109,21 @@ public class BackupSettingsPresenter extends BasePresenter<Void> {
     private void appendLocalBackupCategory(AppDialogPresenter settingsPresenter) {
         List<OptionItem> options = new ArrayList<>();
 
+        appendTransferOption(options);
         appendLocalBackupRestoreOptions(options);
         appendLocalAutoBackupOption(options);
 
-        settingsPresenter.appendStringsCategory(getContext().getString(R.string.local_backup), options);
+        settingsPresenter.appendStringsCategory(getContext().getString(R.string.app_backup_restore), options);
+    }
+
+    private void appendTransferOption(List<OptionItem> options) {
+        options.add(UiOptionItem.from(
+                getContext().getString(R.string.toob_transfer_entry),
+                getContext().getString(R.string.toob_transfer_entry_text),
+                option -> {
+                    TransferGate.allow();
+                    ViewManager.instance(getContext()).startView(TransferView.class);
+                }));
     }
 
     private void appendLocalBackupRestoreOptions(List<OptionItem> options) {
@@ -117,31 +132,44 @@ public class BackupSettingsPresenter extends BasePresenter<Void> {
         String backupPath = backupManager.getBackupRootPath();
         String restorePath = backupManager.getRestoreRootPath();
         boolean hasFullStorageAccess = Helpers.equals(backupPath, restorePath);
+        boolean isTouch = DeviceKind.isTouch(getContext());
 
-        options.add(UiOptionItem.from(
-                backupPath == null ? getContext().getString(R.string.app_backup) :
-                    String.format("%s:\n%s", getContext().getString(R.string.app_backup), backupPath),
-                hasFullStorageAccess ? null : getContext().getString(R.string.app_backup_desc),
+        OptionItem[] backupOption = new OptionItem[1];
+        backupOption[0] = UiOptionItem.from(
+                isTouch ? getContext().getString(R.string.toob_backup_to_file) : getPathTitle(R.string.app_backup, backupPath),
+                isTouch ? getPathNote(R.string.toob_backup_to_file_text, backupPath) : hasFullStorageAccess ? null : getContext().getString(R.string.app_backup_desc),
                 option -> {
                     AppDialogUtil.showConfirmationDialog(getContext(), getContext().getString(R.string.app_backup), () -> {
                         mSidebarService.enableSection(MediaGroup.TYPE_SETTINGS, true);
                         backupManager.checkPermAndBackup(success -> {
                             if (success) {
+                                if (!isTouch) ((UiOptionItem) backupOption[0]).setTitle(getPathTitle(R.string.app_backup, backupManager.getBackupRootPath()));
+                                AppDialogPresenter.instance(getContext()).refresh();
                                 MessageHelpers.showMessage(getContext(), R.string.msg_done);
                             } else {
                                 MessageHelpers.showLongMessage(getContext(), R.string.backup_failed);
                             }
                         });
                     });
-                }));
+                });
+        options.add(backupOption[0]);
 
         options.add(UiOptionItem.from(
-                restorePath == null ? getContext().getString(R.string.app_restore) :
-                    String.format("%s:\n%s", getContext().getString(R.string.app_restore), restorePath),
-                hasFullStorageAccess ? null : getContext().getString(R.string.app_restore_desc),
+                isTouch ? getContext().getString(R.string.toob_backup_from_file) : getPathTitle(R.string.app_restore, restorePath),
+                isTouch ? getPathNote(R.string.toob_backup_from_file_text, restorePath) : hasFullStorageAccess ? null : getContext().getString(R.string.app_restore_desc),
                 option -> {
                     backupManager.getBackupNames(names -> showLocalRestoreDialog(backupManager, names));
                 }));
+    }
+
+    private String getPathTitle(int titleResId, String path) {
+        String title = getContext().getString(titleResId);
+        return path == null ? title : String.format("%s:\n%s", title, path);
+    }
+
+    private String getPathNote(int textResId, String path) {
+        String text = getContext().getString(textResId);
+        return path == null ? text : text + "\n" + path;
     }
 
     private void showLocalRestoreDialog(BackupAndRestoreManager backupManager, List<String> backups) {

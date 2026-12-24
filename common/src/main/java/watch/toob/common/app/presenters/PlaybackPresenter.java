@@ -24,6 +24,7 @@ import watch.toob.common.app.models.playback.listener.ViewEventListener;
 import watch.toob.common.app.presenters.base.BasePresenter;
 import watch.toob.common.app.presenters.dialogs.menu.VideoMenuPresenter;
 import watch.toob.common.app.views.PlaybackView;
+import watch.toob.common.misc.ChildMode;
 import watch.toob.common.exoplayer.selector.FormatItem;
 import watch.toob.common.utils.Utils;
 import watch.toob.common.utils.Utils.ChainProcessor;
@@ -384,11 +385,19 @@ public class PlaybackPresenter extends BasePresenter<PlaybackView> implements Pl
 
     @Override
     public void onButtonClicked(int buttonId, int buttonState) {
+        if (ChildMode.denyButton(getContext(), buttonId)) {
+            return;
+        }
+
         process(listener -> listener.onButtonClicked(buttonId, buttonState));
     }
 
     @Override
     public void onButtonLongClicked(int buttonId, int buttonState) {
+        if (ChildMode.denyButton(getContext(), buttonId)) {
+            return;
+        }
+
         process(listener -> listener.onButtonLongClicked(buttonId, buttonState));
     }
 

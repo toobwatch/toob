@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,6 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 
 @Composable
 fun Modifier.staggerIn(delayMs: Int, dy: Float = 28f, durationMs: Int = 520, skip: Boolean = false): Modifier {
@@ -39,6 +43,16 @@ fun Modifier.staggerIn(delayMs: Int, dy: Float = 28f, durationMs: Int = 520, ski
         compositingStrategy = CompositingStrategy.ModulateAlpha
     }
 }
+
+@Composable
+internal fun rowsInView(scroll: State<Float>, selected: Int, last: Int, ahead: Int): IntRange {
+    val top by remember(scroll) { derivedStateOf { floor(scroll.value).toInt() } }
+    val first = max(selected - TrailingRows, min(selected - 1, top))
+    val final = max(selected, min(selected + TrailingRows, top)) + ahead
+    return max(0, first)..min(last, final)
+}
+
+private const val TrailingRows = 3
 
 @Composable
 fun Deferred(delayMs: Int, now: Boolean = false, content: @Composable () -> Unit) {

@@ -2,17 +2,20 @@ package watch.toob.common.utils;
 
 import android.content.Context;
 import android.text.InputType;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 
 import watch.toob.common.R;
+import watch.toob.common.misc.DeviceKind;
 import watch.toob.sharedutils.helpers.KeyHelpers;
 import watch.toob.sharedutils.helpers.MessageHelpers;
 
 public class SimpleEditDialog {
     private static final int WIDTH_DP = 430;
+    private static final int SCREEN_MARGIN_DP = 16;
 
     public interface OnChange {
         boolean onChange(String newValue);
@@ -38,8 +41,18 @@ public class SimpleEditDialog {
         show(context, dialogTitle, null, defaultValue, onChange, onDismiss, true);
     }
 
+    static int fitWidth(Context context, int widthDp) {
+        if (!DeviceKind.isTouch(context)) {
+            return widthDp;
+        }
+
+        DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+        int screenDp = (int) (metrics.widthPixels / metrics.density);
+        return Math.min(widthDp, screenDp - SCREEN_MARGIN_DP * 2);
+    }
+
     private static void show(Context context, String dialogTitle, String dialogHint, String defaultValue, OnChange onChange, Runnable onDismiss, boolean isPassword) {
-        CardDialog card = new CardDialog(context, dialogTitle, WIDTH_DP, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        CardDialog card = new CardDialog(context, dialogTitle, fitWidth(context, WIDTH_DP), Gravity.CENTER_HORIZONTAL | Gravity.TOP);
 
         EditText field = new EditText(context);
         field.setSingleLine(true);
@@ -49,7 +62,14 @@ public class SimpleEditDialog {
         card.styleField(field);
         KeyHelpers.fixShowKeyboard(field);
         field.setText(defaultValue);
-        field.setHint(dialogHint);
+
+        boolean isNote = dialogHint != null && !dialogHint.equals(dialogTitle);
+
+        if (isNote) {
+            card.addNote(dialogHint);
+        } else {
+            field.setHint(dialogHint);
+        }
 
         if (defaultValue != null) {
             field.setSelection(field.getText().length());

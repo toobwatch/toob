@@ -186,7 +186,7 @@ internal class MediaStoreFile @JvmOverloads constructor(
             findUri()
         } ?: return null
 
-        return resolver.openOutputStream(uri)
+        return resolver.openOutputStream(uri, "wt")
     }
 
     fun copyFrom(src: File) {
@@ -195,7 +195,7 @@ internal class MediaStoreFile @JvmOverloads constructor(
             findUri()
         } ?: return
 
-        resolver.openOutputStream(uri)?.use { out ->
+        resolver.openOutputStream(uri, "wt")?.use { out ->
             src.inputStream().use { input ->
                 input.copyTo(out)
             }

@@ -4,19 +4,24 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.KeyEvent
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.Fragment
@@ -24,23 +29,30 @@ import androidx.lifecycle.Lifecycle
 import watch.toob.mediaserviceinterfaces.data.CommentGroup
 import watch.toob.mediaserviceinterfaces.data.CommentItem
 import watch.toob.common.R
+import watch.toob.common.app.models.data.Video
 import watch.toob.common.app.models.playback.ui.CommentsReceiver
 import watch.toob.common.app.models.playback.ui.OptionCategory
 import watch.toob.common.app.models.playback.ui.OptionItem
 import watch.toob.common.app.presenters.AppDialogPresenter
 import watch.toob.common.app.presenters.PlaybackPresenter
+import watch.toob.common.app.presenters.dialogs.menu.VideoMenuPresenter
 import watch.toob.common.app.views.AppDialogView
 import watch.toob.common.misc.DeviceKind
 import watch.toob.common.misc.MotherActivity
+import watch.toob.tv.redesign.phone.MenuVideo
 import watch.toob.tv.redesign.phone.PhoneComments
 import watch.toob.tv.redesign.phone.PhoneDialog
 import watch.toob.tv.redesign.ui.AppTheme
 import watch.toob.tv.redesign.ui.DIALOG_PANEL_DP
+import watch.toob.tv.redesign.ui.NoticeOverlay
 import watch.toob.tv.redesign.ui.ToobCommentsScreen
 import watch.toob.tv.redesign.ui.ToobDialogScreen
+import watch.toob.tv.redesign.ui.screenDensity
 import watch.toob.tv.ui.playback.PlaybackFragment
 import watch.toob.tv.ui.dialogs.AppDialogActivity
 import java.util.WeakHashMap
+
+private const val MARK = "●"
 
 class ToobDialogActivity : MotherActivity(), AppDialogView {
     private lateinit var presenter: AppDialogPresenter
@@ -63,6 +75,12 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
     private var pendingParent: CommentCard? = null
 
     private val radioChoice = WeakHashMap<OptionCategory, OptionItem>()
+    private val tvOnly by lazy { TvOnlyRows.titles(this) }
+
+    private fun isTvOnly(title: CharSequence?): Boolean = tvOnly.isNotEmpty() && title != null && title.toString().trim() in tvOnly
+
+    private fun optionsOf(category: OptionCategory): List<OptionItem> =
+        if (tvOnly.isEmpty()) category.options else category.options.filterNot { isTvOnly(it.title) }
 
     override fun initTheme() {
     }
@@ -73,23 +91,26 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
         presenter.setView(this)
         if (DeviceKind.isTouch(this)) showTouchContent() else setContent {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val density = Density(density = constraints.maxWidth / 960f, fontScale = 1f)
+                val density = screenDensity(constraints.maxWidth)
                 CompositionLocalProvider(LocalDensity provides density) {
-                    if (state.comments.isNotEmpty()) {
-                        ToobCommentsScreen(
-                            state = state,
-                            onReplies = ::openReplies,
-                            onLike = { level, card -> level.receiver.onCommentLongClicked(card.source) },
-                            onNearEnd = ::loadMoreComments,
-                            onBack = ::back,
-                        )
-                    } else {
-                        ToobDialogScreen(
-                            state = state,
-                            onActivate = ::activate,
-                            onBack = ::back,
-                            onClose = ::close,
-                        )
+                    Box(Modifier.fillMaxSize()) {
+                        if (state.comments.isNotEmpty()) {
+                            ToobCommentsScreen(
+                                state = state,
+                                onReplies = ::openReplies,
+                                onLike = { level, card -> level.receiver.onCommentLongClicked(card.source) },
+                                onNearEnd = ::loadMoreComments,
+                                onBack = ::back,
+                            )
+                        } else {
+                            ToobDialogScreen(
+                                state = state,
+                                onActivate = ::activate,
+                                onBack = ::back,
+                                onClose = ::close,
+                            )
+                        }
+                        AppTheme { NoticeOverlay() }
                     }
                 }
             }
@@ -126,13 +147,31 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
             AppTheme {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val foot = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
-                    val wide = maxWidth >= 700.dp
+                    val wide = maxWidth >= 700.dp || maxWidth > maxHeight
                     if (state.comments.isNotEmpty()) PhoneComments(
-                        state, wide, foot, ::openReplies, { level, card -> level.receiver.onCommentLongClicked(card.source) }, ::loadMoreComments, ::back, ::close,
-                    ) else PhoneDialog(state, wide, foot, ::activate, ::back, ::close)
+                        state, wide, foot, if (wide) null else commentsTop(maxWidth, maxHeight), playerVideo()?.let(::pictureOf), ::openReplies, { level, card -> level.receiver.onCommentLongClicked(card.source) }, ::loadMoreComments, ::back, ::close,
+                    ) else PhoneDialog(state, wide, foot, ::menuVideo, ::activate, ::back, ::close)
                 }
             }
         }
+    }
+
+    private fun playerVideo(): Video? = (PlaybackPresenter.instance(this).view as? PlaybackFragment)?.video
+
+    private fun pictureOf(video: Video): String? =
+        video.cardImageUrl?.takeIf { it.isNotBlank() } ?: video.videoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+
+    private fun menuVideo(title: String): MenuVideo? {
+        val video = listOfNotNull(VideoMenuPresenter.sVideoHolder.get(), playerVideo()).firstOrNull { it.getTitle() == title } ?: return null
+        val sub = video.getSecondTitle()?.toString()?.takeIf { it.isNotBlank() } ?: video.getAuthor().orEmpty()
+        return MenuVideo(title, sub, pictureOf(video))
+    }
+
+    @Composable
+    private fun commentsTop(width: Dp, height: Dp): Dp {
+        val top = maxOf(WindowInsets.systemBars.asPaddingValues().calculateTopPadding(), WindowInsets.displayCutout.asPaddingValues().calculateTopPadding())
+        val aspect = (PlaybackPresenter.instance(this).view as? PlaybackFragment)?.toobUi?.state?.aspect ?: (16f / 9f)
+        return if (aspect < 1f) height * .4f else top + width * 9f / 16f
     }
 
     private fun moveVideoAside(screenWidth: Int) {
@@ -166,7 +205,8 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
     override fun onDestroy() {
         moveVideoBack()
         super.onDestroy()
-        if (presenter.view === this) {
+        val shown = presenter.view
+        if (shown === this || shown == null && isFinishing && !closing && !handedOff) {
             presenter.onViewDestroyed()
         }
     }
@@ -205,7 +245,8 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
                 if (state.levels.isEmpty() && !isFinishing) close()
                 return
             }
-            push(categoryLevel(category, category.title?.toString()?.ifBlank { null } ?: dialogTitle), Source.Category(category))
+            val other = dialogTitle.isNotBlank() && category.title?.toString() == getString(R.string.player_other)
+            push(categoryLevel(category, category.title?.toString()?.takeUnless { it.isBlank() || other } ?: dialogTitle), Source.Category(category))
         } else {
             val (level, rowCats) = pageLevel(cats, dialogTitle)
             push(level, Source.Page(cats, rowCats))
@@ -234,6 +275,10 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
             state.levels.removeAt(0)
             sources.removeAt(0)
         }
+    }
+
+    override fun refresh() {
+        if (!closing && !isFinishing) state.levels.map { it.id }.forEach { refresh(it) }
     }
 
     override fun canGoBack(): Boolean = state.levels.size > 1 || state.comments.size > 1
@@ -290,7 +335,7 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
             }
             is Source.Category -> {
                 val category = source.category
-                val item = category.options.getOrNull(index) ?: return
+                val item = optionsOf(category).getOrNull(index) ?: return
                 when (category.type) {
                     OptionCategory.TYPE_RADIO_LIST -> {
                         radioChoice[category] = item
@@ -391,7 +436,7 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
             parent.breadcrumb.isEmpty() -> parent.title
             else -> parent.breadcrumb + " › " + parent.title
         }
-        state.levels.add(level.copy(breadcrumb = crumb))
+        state.levels.add(level.copy(breadcrumb = crumb, kicker = if (parent == null || level.kind == LevelKind.CONFIRM) presenter.kicker?.toString() else null))
         sources.add(source)
     }
 
@@ -410,13 +455,14 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
             is Source.Page -> pageLevel(source.categories, old.title).first
             is Source.Category -> categoryLevel(source.category, old.title)
         }
-        state.levels[index] = rebuilt.copy(id = old.id, breadcrumb = old.breadcrumb, initialFocus = old.initialFocus)
+        state.levels[index] = rebuilt.copy(id = old.id, breadcrumb = old.breadcrumb, initialFocus = old.initialFocus, kicker = old.kicker)
     }
 
     private fun pageLevel(categories: List<OptionCategory>, title: String): Pair<DialogLevel, List<OptionCategory>> {
         val rows = ArrayList<DialogRow>()
         val rowCats = ArrayList<OptionCategory>()
         for (category in categories) {
+            if (isTvOnly(category.title) || category.options.isNotEmpty() && optionsOf(category).isEmpty()) continue
             val row = rowFor(category) ?: continue
             rows.add(row)
             rowCats.add(category)
@@ -426,7 +472,7 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
 
     private fun rowFor(category: OptionCategory): DialogRow? {
         val title = category.title?.toString().orEmpty()
-        val options = category.options
+        val options = optionsOf(category)
         return when (category.type) {
             OptionCategory.TYPE_RADIO_LIST -> DialogRow.Drill(title, null, selectedRadio(category)?.title?.toString())
             OptionCategory.TYPE_CHECKBOX_LIST -> DialogRow.Drill(title, null, getString(watch.toob.tv.R.string.toob_n_of_m_active, options.count { it.isSelected }, options.size))
@@ -436,12 +482,17 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
         }
     }
 
+    private fun markOf(item: OptionItem): Int? {
+        val title = item.title as? Spanned ?: return null
+        return if (title.startsWith(MARK)) title.getSpans(0, MARK.length, ForegroundColorSpan::class.java).firstOrNull()?.foregroundColor else null
+    }
+
     private fun selectedRadio(category: OptionCategory): OptionItem? =
         radioChoice[category]?.takeIf { it in category.options } ?: category.options.firstOrNull { it.isSelected }
 
     private fun categoryLevel(category: OptionCategory, title: String): DialogLevel {
-        val options = category.options
-        fun text(item: OptionItem) = item.title?.toString().orEmpty()
+        val options = optionsOf(category)
+        fun text(item: OptionItem) = item.title?.toString().orEmpty().let { if (markOf(item) != null) it.removePrefix(MARK).trim() else it }
         fun desc(item: OptionItem) = item.description?.toString()
         return when (category.type) {
             OptionCategory.TYPE_RADIO_LIST -> {
@@ -451,7 +502,7 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
                     initialFocus = options.indexOf(selected).coerceAtLeast(0))
             }
             OptionCategory.TYPE_CHECKBOX_LIST ->
-                DialogLevel(nextId++, title, "", LevelKind.CHECKS, options.map { DialogRow.Check(text(it), desc(it), it.isSelected) })
+                DialogLevel(nextId++, title, "", LevelKind.CHECKS, options.map { DialogRow.Check(text(it), desc(it), it.isSelected, markOf(it)) })
             OptionCategory.TYPE_LONG_TEXT ->
                 DialogLevel(nextId++, title, "", LevelKind.TEXT, emptyList(), text = options.firstOrNull()?.let(::text).orEmpty())
             OptionCategory.TYPE_SINGLE_SWITCH ->
@@ -459,7 +510,8 @@ class ToobDialogActivity : MotherActivity(), AppDialogView {
             else -> {
                 val confirm = options.size == 2 && text(options[0]) == getString(R.string.cancel)
                 DialogLevel(nextId++, title, "", if (confirm) LevelKind.CONFIRM else LevelKind.LIST,
-                    options.map { DialogRow.Action(text(it), desc(it)) })
+                    options.map { DialogRow.Action(text(it), if (confirm) null else desc(it), mark = markOf(it)) },
+                    text = if (confirm) desc(options[0]).orEmpty() else "")
             }
         }
     }

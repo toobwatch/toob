@@ -1,6 +1,7 @@
 package watch.toob.sharedutils.helpers;
 
 import android.os.Build;
+import android.text.format.DateFormat;
 
 import watch.toob.sharedutils.prefs.GlobalPreferences;
 
@@ -11,6 +12,9 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 public class DateHelper {
+    private static Locale sPatternLocale;
+    private static boolean sIs24HourPattern;
+
     public static long toUnixTimeMs(String timestamp) {
         if (timestamp == null || timestamp.isEmpty()) {
             return 0;
@@ -94,7 +98,16 @@ public class DateHelper {
     }
 
     private static boolean is24HourLocale(Locale locale) {
-        return !Helpers.equalsAny(locale.getLanguage(), "en", "es", "pt", "fr", "hi", "tl", "ar", "sw", "bn", "ur");
+        return !Helpers.equalsAny(locale.getLanguage(), "en", "es", "pt", "fr", "hi", "tl", "ar", "sw", "bn", "ur") || has24HourPattern(locale);
+    }
+
+    private static synchronized boolean has24HourPattern(Locale locale) {
+        if (!locale.equals(sPatternLocale)) {
+            sIs24HourPattern = DateFormat.getBestDateTimePattern(locale, "jm").contains("H");
+            sPatternLocale = locale;
+        }
+
+        return sIs24HourPattern;
     }
 
     public static String createTimestamp() {

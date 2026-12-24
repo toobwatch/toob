@@ -40,7 +40,6 @@ import com.google.android.exoplayer2.text.Cue;
 import com.google.android.exoplayer2.util.Log;
 import com.google.android.exoplayer2.util.Util;
 import watch.toob.sharedutils.misc.PaddingBackgroundColorSpan;
-import watch.toob.sharedutils.misc.RoundedBackgroundSpan;
 
 /**
  * Paints subtitle {@link Cue}s.

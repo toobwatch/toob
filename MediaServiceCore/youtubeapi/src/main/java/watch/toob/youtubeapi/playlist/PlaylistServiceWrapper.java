@@ -36,11 +36,8 @@ public class PlaylistServiceWrapper extends PlaylistService {
 
     @Override
     public void createPlaylist(String playlistName, String videoId) {
-        try {
-            super.createPlaylist(playlistName, videoId);
-        } catch (IllegalStateException e) {
-        }
-        
+        super.createPlaylist(playlistName, videoId);
+
         createCachedPlaylist(playlistName, videoId);
     }
 

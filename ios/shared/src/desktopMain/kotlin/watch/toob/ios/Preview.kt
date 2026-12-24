@@ -75,15 +75,14 @@ fun main(args: Array<String>) {
     val http = HttpClient(Java)
     val store = FileStore(File(out, "store.properties"))
     store.put("stats", "off")
-    val code = Words.pick(tag)
-    val tube = YouTube(http, store, code, tag.substringAfter('-', "DE"))
+    val tube = YouTube(http, store, tag.substringAfter('-', "DE"))
     val queue = object : CoroutineDispatcher() {
         val jobs = ConcurrentLinkedQueue<Runnable>()
         override fun dispatch(context: CoroutineContext, block: Runnable) { jobs.add(block) }
         fun drain() { repeat(jobs.size) { jobs.poll()?.run() } }
     }
     val scene = ImageComposeScene((w * scale).toInt(), (h * scale).toInt(), Density(scale), queue) {
-        ToobApp(tube, store, Remote(http, store, "1.0.1", code), PreviewHost(), "1.0.1", tag, PaddingValues(top = 47.dp, bottom = 34.dp))
+        ToobApp(tube, store, Remote(http, store, "1.1.0"), PreviewHost(), "1.1.0", tag, PaddingValues(top = 47.dp, bottom = 34.dp))
     }
     val begin = System.nanoTime()
     fun time() = System.nanoTime() - begin

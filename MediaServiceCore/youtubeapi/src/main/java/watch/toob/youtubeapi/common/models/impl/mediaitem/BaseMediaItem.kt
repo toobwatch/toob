@@ -43,6 +43,7 @@ open class BaseMediaItem : MediaItem {
     protected open val secondTitleItem: CharSequence? = null
     protected open val subTitle: CharSequence? = null
     protected open val userName: String? = null
+    protected open val ownerName: String? = null
     protected open val publishedTime: String? = null
     protected open val viewCountText: CharSequence? = null
     protected open val upcomingEventText: String? = null
@@ -209,7 +210,7 @@ open class BaseMediaItem : MediaItem {
     }
 
     override fun getAuthor(): String? {
-        return subTitle?.toString()
+        return ownerName
     }
 
     override fun getFeedbackToken(): String? {

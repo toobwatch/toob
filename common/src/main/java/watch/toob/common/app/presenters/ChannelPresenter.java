@@ -18,6 +18,7 @@ import watch.toob.common.app.presenters.dialogs.menu.VideoMenuPresenter;
 import watch.toob.common.app.presenters.interfaces.VideoGroupPresenter;
 import watch.toob.common.app.views.ChannelView;
 import watch.toob.common.misc.BrowseProcessorManager;
+import watch.toob.common.misc.ChildMode;
 import watch.toob.sharedutils.rx.RxHelper;
 import watch.toob.common.utils.LoadingManager;
 import io.reactivex.Observable;
@@ -37,6 +38,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     private Disposable mScrollAction;
     private int mSortIdx;
     private Video mChannel;
+    private boolean mLoadFailed;
 
     private interface OnChannelId {
         void onChannelId(String channelId);
@@ -88,6 +90,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         super.onFinish();
 
         mChannelId = null;
+        mChannel = null;
         mPendingGroups.clear();
         disposeActions();
     }
@@ -139,11 +142,27 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public void openChannel(Video item) {
+        if (ChildMode.denyView(getContext(), ChannelView.class)) {
+            return;
+        }
+
         mChannel = item;
-        extractChannelId(item, this::openChannel);
+        extractChannelId(item, this::openChannelById);
     }
 
     public void openChannel(String channelId) {
+        if (ChildMode.denyView(getContext(), ChannelView.class)) {
+            return;
+        }
+
+        if (channelId != null && mChannel != null && !channelId.equals(mChannel.channelId)) {
+            mChannel = null;
+        }
+
+        openChannelById(channelId);
+    }
+
+    private void openChannelById(String channelId) {
         if (channelId == null) {
             return;
         }
@@ -176,6 +195,21 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         mChannel = channel;
     }
 
+    public boolean isLoadFailed() {
+        return mLoadFailed;
+    }
+
+    public void retry() {
+        String channelId = mChannelId != null ? mChannelId : getChannelId();
+
+        if (getView() == null || channelId == null) {
+            return;
+        }
+
+        getView().clear();
+        updateRows(obtainChannelObservable(channelId));
+    }
+
     private void disposeActions() {
         RxHelper.disposeActions(mUpdateAction, mScrollAction);
         getServiceManager().disposeActions();
@@ -188,14 +222,35 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
 
         disposeActions();
 
-        getView().showProgressBar(true);
+        mLoadFailed = false;
+
+        if (getView() != null) {
+            getView().showProgressBar(true);
+        }
+
+        boolean[] received = {false};
 
         mUpdateAction = group
                 .subscribe(
-                        this::updateRows,
+                        mediaGroups -> {
+                            received[0] = true;
+                            updateRows(mediaGroups);
+                        },
                         error -> {
                             Log.e(TAG, "updateRows error: %s", error.getMessage());
-                            getView().showProgressBar(false);
+                            mLoadFailed = true;
+                            if (getView() != null) {
+                                getView().showProgressBar(false);
+                            }
+                        },
+                        () -> {
+                            if (!received[0]) {
+                                Log.e(TAG, "updateRows: The channel is empty");
+                                mLoadFailed = true;
+                            }
+                            if (getView() != null) {
+                                getView().showProgressBar(false);
+                            }
                         }
                  );
     }
@@ -257,7 +312,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                 .subscribe(
                         continueMediaGroup -> {
                             VideoGroup newGroup = VideoGroup.from(group, continueMediaGroup);
-                            if (!continueMediaGroup.isEmpty()) {
+                            if (!continueMediaGroup.isEmpty() && getView() != null) {
                                 getView().update(newGroup);
                                 mBrowseProcessor.process(newGroup);
                             }
@@ -268,7 +323,11 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                                 getView().showProgressBar(false);
                             }
                         },
-                        () -> getView().showProgressBar(false)
+                        () -> {
+                            if (getView() != null) {
+                                getView().showProgressBar(false);
+                            }
+                        }
                 );
     }
 
@@ -371,6 +430,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                         idx++;
                     }
                     dialogPresenter.appendRadioCategory(getContext().getString(R.string.search_sorting), options);
+                    dialogPresenter.setKicker("");
                     dialogPresenter.showDialog();
                 },
                 error -> Log.e(TAG, "onSearchSettingsClicked error: %s", error.getMessage())
@@ -378,6 +438,10 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public boolean onSearchSubmit(String query) {
+        return onSearchSubmit(query, null);
+    }
+
+    public boolean onSearchSubmit(String query, Runnable onNothing) {
         Observable<MediaGroup> search = getContentService().getChannelSearchObserve(getChannelId(), query);
         Disposable result = search.subscribe(
                 items -> {
@@ -389,6 +453,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
 
                     if (update.isEmpty()) {
                         MessageHelpers.showMessage(getContext(), R.string.nothing_found);
+                        runIfPresent(onNothing);
                         return;
                     }
 
@@ -398,9 +463,20 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                     getView().update(update);
                     getView().setPosition(1);
                 },
-                error -> Log.e(TAG, "onSearchSubmit error: %s", error.getMessage())
+                error -> {
+                    Log.e(TAG, "onSearchSubmit error: %s", error.getMessage());
+                    if (getView() != null) {
+                        runIfPresent(onNothing);
+                    }
+                }
         );
 
         return true;
+    }
+
+    private static void runIfPresent(Runnable callback) {
+        if (callback != null) {
+            callback.run();
+        }
     }
 }

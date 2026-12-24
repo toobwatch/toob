@@ -14,7 +14,6 @@ import watch.toob.common.prefs.GeneralData;
 import watch.toob.common.utils.Utils;
 import watch.toob.tv.ui.common.keyhandler.DoubleBackManager2;
 import watch.toob.tv.ui.playback.PlaybackActivity;
-import watch.toob.tv.ui.search.tags.SearchTagsActivity;
 
 public abstract class LeanbackActivity extends MotherActivity {
     private static final String TAG = LeanbackActivity.class.getSimpleName();
@@ -98,15 +97,6 @@ public abstract class LeanbackActivity extends MotherActivity {
             }
         } else if (this instanceof PlaybackActivity) {
             switch (getGeneralData().getPlayerExitShortcut()) {
-                case GeneralData.EXIT_DOUBLE_BACK:
-                    mDoubleBackManager.enableDoubleBackExit(this::finishReally);
-                    break;
-                case GeneralData.EXIT_SINGLE_BACK:
-                    finishReally();
-                    break;
-            }
-        } else if (this instanceof SearchTagsActivity) {
-            switch (getGeneralData().getSearchExitShortcut()) {
                 case GeneralData.EXIT_DOUBLE_BACK:
                     mDoubleBackManager.enableDoubleBackExit(this::finishReally);
                     break;

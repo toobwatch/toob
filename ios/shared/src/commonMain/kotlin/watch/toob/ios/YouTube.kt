@@ -9,10 +9,12 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -29,7 +31,8 @@ internal fun now(): Long = Clock.System.now().toEpochMilliseconds()
 
 class SignedOut : Exception()
 
-class YouTube(private val http: HttpClient, private val store: Store, private val language: String, private val country: String) {
+class YouTube(private val http: HttpClient, private val store: Store, private val country: String) {
+    var language = "en"
     private class Client(val agent: String, val name: String, val version: String, val fields: Map<String, String>)
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -70,13 +73,14 @@ class YouTube(private val http: HttpClient, private val store: Store, private va
 
     suspend fun section(section: Section): List<FeedRow> {
         if (section.id != SectionIds.HOME) return browse(section.browseId)
-        val own = runCatching { browse(section.browseId) }.getOrDefault(emptyList())
+        var failure: Throwable? = null
+        val own = runCatching { browse(section.browseId) }.onFailure { failure = it }.getOrDefault(emptyList())
         if (own.isNotEmpty()) return own
         val mixed = ArrayList<FeedRow>()
         for (id in listOf("FEtopics_music", "FEtopics_news", "FEtopics_gaming", "FEtopics_live", "FEtopics_sports")) {
             runCatching { browse(id) }.onSuccess { mixed += it }
         }
-        if (mixed.isEmpty()) error("empty")
+        if (mixed.isEmpty()) throw failure ?: IllegalStateException("empty")
         return mixed
     }
 
@@ -89,7 +93,12 @@ class YouTube(private val http: HttpClient, private val store: Store, private va
 
     suspend fun more(row: FeedRow): List<VideoCard> {
         val token = tokens.remove(row.key) ?: return emptyList()
-        val page = call(if (row.key in searches) "search" else "browse") { put("continuation", token) }
+        val page = try {
+            call(if (row.key in searches) "search" else "browse") { put("continuation", token) }.also { if (it.obj("error") != null) error("more") }
+        } catch (e: Throwable) {
+            tokens[row.key] = token
+            throw e
+        }
         next(page)?.let { tokens[row.key] = it }
         val known = row.items.mapTo(HashSet()) { it.videoId }
         return cards(page).filter { known.add(it.videoId) }
@@ -101,10 +110,10 @@ class YouTube(private val http: HttpClient, private val store: Store, private va
             put("inputType", "REEL_WATCH_INPUT_TYPE_SEEDLESS")
             put("params", "CA8%3D")
         } else null
-        val first = seed.at("replacementEndpoint", "reelWatchEndpoint").obj("videoId").str()
+        val first = seed.at("replacementEndpoint", "reelWatchEndpoint").takeUnless(::isAd).obj("videoId").str()
         val sequence = next ?: seed.obj("sequenceContinuation").str() ?: seed.find("continuationCommand").obj("token").str()
         val page = sequence?.let { token -> runCatching { call("reel/reel_watch_sequence", WEB, signed = false) { put("sequenceParams", token) } }.getOrNull() }
-        val ids = listOfNotNull(first) + page.obj("entries").list().mapNotNull { it.find("reelWatchEndpoint").obj("videoId").str() }
+        val ids = listOfNotNull(first) + page.obj("entries").list().mapNotNull { it.find("reelWatchEndpoint").takeUnless(::isAd).obj("videoId").str() }
         val more = page.obj("continuation").str() ?: page.obj("continuationEndpoint").find("token").str()
         return ShortsPage(ids.distinct().map { id ->
             VideoCard("$id-${counter++}", id, "", "", null, "https://i.ytimg.com/vi/$id/oardefault.jpg", listOf("https://i.ytimg.com/vi/$id/frame0.jpg", "https://i.ytimg.com/vi/$id/hq2.jpg"), null, 0f, false, short = true)
@@ -163,14 +172,14 @@ class YouTube(private val http: HttpClient, private val store: Store, private va
     suspend fun stream(videoId: String): Stream {
         var reason: String? = null
         for (client in listOf(VISION, VISION, IOS)) {
-            if (store.get(VISITOR + client.name) == null) runCatching { call("visitor_id", client, signed = false) {} }
-            val answer = runCatching {
+            if (store.get(VISITOR + client.name) == null) attempt { call("visitor_id", client, signed = false) {} }
+            val answer = attempt({ if (it is IOException) reason = tr("toob_no_internet") }) {
                 call("player", client, signed = false) {
                     put("videoId", videoId)
                     put("contentCheckOk", true)
                     put("racyCheckOk", true)
                 }
-            }.getOrNull() ?: continue
+            } ?: continue
             val hls = answer.at("streamingData", "hlsManifestUrl").str()
             val details = answer.obj("videoDetails")
             if (hls != null) return Stream(hls, null, details.obj("isLive").str() == "true", (details.obj("lengthSeconds").str()?.toLongOrNull() ?: 0L) * 1000)
@@ -280,6 +289,24 @@ class YouTube(private val http: HttpClient, private val store: Store, private va
         short(likes) to short(data.obj("dislikes").str()?.toLongOrNull() ?: 0L)
     }.getOrNull()
 
+    internal suspend fun branding(videoId: String): Branding {
+        val answer = http.get("https://sponsor.ajay.app/api/branding") { parameter("videoID", videoId) }
+        val status = answer.status.value
+        if (status == 429 || status >= 500) throw ServiceBusy()
+        if (status != 200 && status != 404) error("branding $status")
+        val data = runCatching { json.parseToJsonElement(answer.bodyAsText()) }.getOrNull() as? JsonObject
+        if (data == null) {
+            if (status == 200) error("branding")
+            return Branding(null, null)
+        }
+        fun wanted(entry: JsonElement?) = entry?.takeIf {
+            it.obj("original").str() != "true" && (it.obj("locked").str() == "true" || (it.obj("votes").str()?.toIntOrNull() ?: 0) >= 0)
+        }
+        val title = wanted(data.obj("titles").list().firstOrNull()).obj("title").str()?.replace(">", "")?.trim()?.ifEmpty { null }
+        val time = wanted(data.obj("thumbnails").list().firstOrNull()).obj("timestamp").str()?.toFloatOrNull()
+        return Branding(title, time?.let { "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=$videoId&time=$it" })
+    }
+
     suspend fun segments(videoId: String, durationMs: Long): List<Segment> = runCatching {
         val text = http.get("https://sponsor.ajay.app/api/skipSegments") {
             parameter("videoID", videoId)
@@ -345,11 +372,12 @@ class YouTube(private val http: HttpClient, private val store: Store, private va
         error("expired")
     }
 
-    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+    private suspend fun <T> attempt(onError: (Exception) -> Unit = {}, block: suspend () -> T): T? = try {
         block()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        onError(e)
         null
     }
 
@@ -435,13 +463,15 @@ class YouTube(private val http: HttpClient, private val store: Store, private va
     private fun next(root: JsonElement?): String? = root.find("nextContinuationData").obj("continuation").str()
 
     private fun cards(root: JsonElement?): List<VideoCard> =
-        root.findAll("tileRenderer", "lockupViewModel", "shortsLockupViewModel").mapNotNull { (kind, node) ->
+        root.findAll("tileRenderer", "lockupViewModel", "shortsLockupViewModel").filterNot { (_, node) -> isAd(node.find("reelWatchEndpoint")) }.mapNotNull { (kind, node) ->
             when (kind) {
                 "tileRenderer" -> tile(node)
                 "lockupViewModel" -> lockup(node)
                 else -> shortTile(node)
             }
         }
+
+    private fun isAd(reel: JsonElement?): Boolean = reel.obj("adClientParams")?.let { it.obj("isAd").str() != "false" } ?: false
 
     private fun shortTile(node: JsonElement): VideoCard? {
         val id = node.find("reelWatchEndpoint").obj("videoId").str() ?: return null
@@ -470,7 +500,11 @@ class YouTube(private val http: HttpClient, private val store: Store, private va
             id, title, lines, image(header.obj("thumbnail")), status.obj("text").text()?.takeIf { !live && it.any(Char::isDigit) },
             header.find("thumbnailOverlayResumePlaybackRenderer").obj("percentDurationWatched").str()?.toFloatOrNull() ?: 0f, live, if (video == null) browse else null,
         ).let { if (reel != null || type.contains("SHORT")) it.copy(short = true) else it }
+            .let { if (mixed(type, select.find("watchEndpoint").obj("playlistId").str())) it.copy(mix = true) else it }
     }
+
+    private fun mixed(type: String, playlistId: String?): Boolean =
+        !type.endsWith("VIDEO") && (type.contains("PLAYLIST") || type.contains("MIX") || playlistId?.startsWith("RD") == true)
 
     private fun lockup(node: JsonElement): VideoCard? {
         val id = node.obj("contentId").str() ?: return null
@@ -508,7 +542,7 @@ class YouTube(private val http: HttpClient, private val store: Store, private va
         else -> n.toString()
     }
 
-    private fun tenth(n: Long): String = if (n % 10 == 0L || n >= 1000) "${n / 10}" else "${n / 10}${if (language == "en") "." else ","}${n % 10}"
+    private fun tenth(n: Long): String = if (n % 10 == 0L || n >= 1000) "${n / 10}" else "${n / 10}${Words.decimal}${n % 10}"
 
     private companion object {
         const val OAUTH = "https://www.youtube.com/o/oauth2"

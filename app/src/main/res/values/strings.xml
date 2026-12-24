@@ -1,10 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string translatable="false" name="app_name"><![CDATA[TOOB]]></string>
-    <string name="header_icon">Header icon</string>
     <string name="playback_tag">PLAYBACK_TAG</string>
-    <string name="title_oops">Oops</string>
-    <string name="title_no_videos">No videos</string>
-    <string name="message_try_again">Try again?</string>
-    <string name="message_check_again">Check again?</string>
 </resources>

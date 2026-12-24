@@ -63,6 +63,11 @@ import kotlin.math.max
 private val SRowH = 35.dp
 private val SPitch = 39.dp
 private const val SupportKey = "toob_support"
+private const val LONG_ROW = 23
+
+private fun rowTitleSize(length: Int) = if (length <= 24) 16 else if (length <= 33) 14 else if (length <= 36) 13 else 12
+
+private fun previewTitleSize(length: Int) = if (length <= 17) 39 else if (length <= 19) 34 else if (length <= 26) 30 else 27
 
 internal class SettingStyle(val color: Color, val icon: ImageVector, val description: String)
 
@@ -102,7 +107,7 @@ private class SettingDef(val titleRes: Int, val color: Long, val icon: ImageVect
 private val SettingDefs by lazy {
     listOf(
         SettingDef(CR.string.settings_accounts, 0xFF2563EB, Icons24.user, R.string.toob_set_accounts),
-        SettingDef(CR.string.settings_remote_control, 0xFF7C3AED, Icons24.remote, R.string.toob_set_remote),
+        SettingDef(CR.string.settings_remote_control, 0xFF7C3AED, Icons24.remote, R.string.toob_set_link),
         SettingDef(CR.string.settings_language_country, 0xFF0891B2, Icons24.globe, R.string.toob_set_language),
         SettingDef(CR.string.settings_general, 0xFF6B7280, Icons24.sliders, R.string.toob_set_general),
         SettingDef(CR.string.settings_main_ui, 0xFFDB2777, Icons24.monitor, R.string.toob_set_ui),
@@ -124,8 +129,9 @@ internal fun styleFor(context: Context, title: String, index: Int): SettingStyle
 }
 
 @Composable
-internal fun SettingsScreen(settings: SettingsRepository, active: Boolean, bar: BarControl, onUp: () -> Unit, onSupport: () -> Unit) {
-    val categories = remember(settings) { settings.categories() }
+internal fun SettingsScreen(settings: SettingsRepository, active: Boolean, bar: BarControl, onUp: () -> Unit, supportShown: Boolean, onSupport: () -> Unit) {
+    val language = appLanguage()
+    val categories = remember(settings, language) { settings.categories() }
     if (categories.isEmpty()) {
         StatusScreen(stringResource(R.string.toob_settings_none), null, null, active, onUp)
         return
@@ -133,7 +139,7 @@ internal fun SettingsScreen(settings: SettingsRepository, active: Boolean, bar: 
     val context = LocalContext.current
     val supportTitle = stringResource(R.string.toob_support_title)
     val supportText = stringResource(R.string.toob_support_description)
-    val support = remember { Remote.isEnabled("support") }
+    val support = supportShown && remember { Remote.isEnabled("support") }
     val titles = remember(categories, supportTitle) { categories.map { it.title } + listOfNotNull(supportTitle.takeIf { support }) }
     val keys = remember(categories) { categories.map { it.id } + listOfNotNull(SupportKey.takeIf { support }) }
     val styles = remember(categories, supportText) {
@@ -149,7 +155,11 @@ internal fun SettingsScreen(settings: SettingsRepository, active: Boolean, bar: 
         bar.ambient = styles[s0].color
     }
 
-    RegisterKeys(active) { k ->
+    val speak = {
+        val s = sel.coerceIn(0, last)
+        spokenText(titles[s], styles[s].description)
+    }
+    RegisterKeys(active, speak = speak) { k ->
         val s = sel.coerceIn(0, last)
         when {
             k == Key.DirectionUp -> if (s > 0) sel = s - 1 else onUp()
@@ -239,11 +249,13 @@ private fun SettingsRow(title: String, st: SettingStyle, focused: Boolean, index
         ) {
             Image(st.icon, null, Modifier.size(14.dp).graphicsLayer { alpha = 0.85f + 0.15f * f.value; compositingStrategy = CompositingStrategy.ModulateAlpha })
         }
-        Text(
-            title,
-            color = lerp(Color(0xB3FFFFFF), Color.Black, f.value),
-            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        PlainTextScale(title.length > LONG_ROW) {
+            Text(
+                title,
+                color = lerp(Color(0xB3FFFFFF), Color.Black, f.value),
+                fontSize = rowTitleSize(title.length).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
     } }
 }
 
@@ -287,7 +299,11 @@ private fun PreviewContent(title: String, st: SettingStyle) {
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text(title, color = Color.White, fontSize = 39.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.7).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.staggerIn(70))
+        val size = previewTitleSize(title.length)
+        Text(
+            title, color = Color.White, fontSize = size.sp, lineHeight = (size * 1.15f).sp, fontWeight = FontWeight.Black, letterSpacing = (-1.7f * size / 39f).sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.staggerIn(70),
+        )
         Spacer(Modifier.height(9.dp))
         Text(st.description, color = Color(0xB3FFFFFF), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, modifier = Modifier.staggerIn(140))
         Spacer(Modifier.height(26.dp))

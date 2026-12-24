@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -48,6 +49,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -72,7 +74,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import watch.toob.ios.res.Res
@@ -84,6 +88,7 @@ interface Host {
     fun share(url: String)
     fun fullscreen(on: Boolean)
     fun engine(): VideoEngine
+    fun screenReader(): Boolean = false
 }
 
 @Stable
@@ -94,6 +99,7 @@ internal class PhoneUi(private val scope: CoroutineScope) {
     var channel by mutableStateOf<String?>(null)
     var playlist by mutableStateOf<VideoCard?>(null)
     var settings by mutableStateOf(false)
+    var settingsPage by mutableStateOf(SettingsPage.MAIN)
     var support by mutableStateOf(false)
     var licenses by mutableStateOf(false)
     var menu by mutableStateOf<Menu?>(null)
@@ -106,6 +112,7 @@ internal class PhoneUi(private val scope: CoroutineScope) {
     var reload by mutableIntStateOf(0)
     var signedIn by mutableStateOf(false)
     val comments = mutableStateListOf<CommentsState>()
+    val sleep = SleepTimer()
     val dock = Animatable(GONE)
 
     val expanded: Boolean get() = player != null && dock.targetValue < .5f
@@ -132,9 +139,15 @@ internal class PhoneUi(private val scope: CoroutineScope) {
 
     fun close() {
         val gone = player ?: return
-        gone.pause()
+        gone.retire()
+        sleep.playerClosed()
         scope.launch {
-            dock.animateTo(GONE, tween(260, easing = Ease))
+            try {
+                dock.animateTo(GONE, tween(260, easing = Ease))
+            } catch (e: CancellationException) {
+                gone.revive()
+                throw e
+            }
             player = null
             gone.close()
         }
@@ -191,31 +204,41 @@ private fun Modifier.dockDrag(ui: PhoneUi, areas: DragAreas) = pointerInput(ui) 
 @Composable
 fun ToobApp(tube: YouTube, store: Store, remote: Remote, host: Host, version: String, tag: String, insets: PaddingValues, start: (suspend (Any) -> Unit)? = null) {
     LoadFont()
-    val ready by produceState(false) {
-        val code = Words.pick(tag)
+    val language = remember { LanguageChoice(store, tag) }
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(language.code) {
+        val code = language.code
+        if (ready && code == Words.code) return@LaunchedEffect
         val english = Res.readBytes("files/i18n/en.json").decodeToString()
-        Words.load(english, if (code == "en") english else Res.readBytes("files/i18n/$code.json").decodeToString())
-        value = true
+        val local = if (code == "en") english else Res.readBytes("files/i18n/$code.json").decodeToString()
+        tube.language = code
+        Words.load(code, english, local)
+        remote.speak(code)
+        ready = true
     }
     Box(Modifier.fillMaxSize().background(Ink)) {
         if (!ready) return@Box
         LaunchedEffect(Unit) { remote.refresh() }
         val stop = remember(remote.version) { remote.blocked() }
+        val features = remember(remote.version) { remote.features() }
         if (stop != null) Blocked(stop) { host.openUrl("https://toob.watch") }
-        else Shell(tube, store, remote, host, version, insets, start)
+        else CompositionLocalProvider(LocalFeatures provides features) { Shell(tube, store, language, remote, host, version, insets, start) }
     }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Shell(tube: YouTube, store: Store, remote: Remote, host: Host, version: String, insets: PaddingValues, start: (suspend (Any) -> Unit)?) {
+private fun Shell(tube: YouTube, store: Store, language: LanguageChoice, remote: Remote, host: Host, version: String, insets: PaddingValues, start: (suspend (Any) -> Unit)?) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val ui = remember { PhoneUi(scope).also { it.signedIn = tube.isSignedIn } }
     val areas = remember { DragAreas() }
     val info = remember { AppInfo(version, host::openUrl) }
     val shorts = remember { ShortsFeed(tube, scope) }
+    val dearrow = remember { DeArrow(store, tube::branding) }
     val shortsEngine = remember { host.engine() }
+    val features = LocalFeatures.current
+    LaunchedEffect(features.shorts) { if (!features.shorts && ui.tab == 1) ui.tab = 0 }
     val account by produceState<Account?>(null, ui.signedIn, ui.reload) { value = if (ui.signedIn) runCatching { tube.account() }.getOrNull() else null }
     val unread by produceState(0, ui.signedIn, ui.reload) { value = if (ui.signedIn) runCatching { tube.notifications().count { it.unread } }.getOrDefault(0) else 0 }
 
@@ -236,6 +259,9 @@ private fun Shell(tube: YouTube, store: Store, remote: Remote, host: Host, versi
                             onComments = { id, token -> ui.comments += CommentsState(id, token) },
                             onMenu = { ui.menu = it },
                             onSignIn = { ui.signInFor = it },
+                            dearrow = dearrow,
+                            sleep = ui.sleep,
+                            screenReader = host::screenReader,
                         ).also { ui.player = it }
                         player.open(card)
                         ui.expand()
@@ -247,13 +273,19 @@ private fun Shell(tube: YouTube, store: Store, remote: Remote, host: Host, versi
             menu = { card ->
                 ui.menu = Menu(card.title, listOf(
                     MenuRow(tr("toob_more_share")) { ui.menu = null; host.share(link(card)) },
-                ))
+                ), calm = { dearrow.peek(card.calmId)?.title })
             },
         )
     }
     LaunchedEffect(Unit) { start?.invoke(ui) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { Words.code }.drop(1).collect {
+            shorts.relabel()
+            ui.player?.relabel()
+        }
+    }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Ink).dockDrag(ui, areas)) {
+    CompositionLocalProvider(LocalDeArrow provides dearrow) { BoxWithConstraints(Modifier.fillMaxSize().background(Ink).dockDrag(ui, areas)) {
         val width = maxWidth
         val height = maxHeight
         val wide = width >= 840.dp
@@ -279,8 +311,8 @@ private fun Shell(tube: YouTube, store: Store, remote: Remote, host: Host, versi
 
         if (!full) Box(Modifier.fillMaxSize().padding(start = rail).nestedScroll(scroll)) {
             Browse(ui, tube, store, info, m, PhoneMetrics(width - rail, height, top, bottomSpace), actions, shorts, shortsEngine, unread, host)
-            ui.playlist?.let { card -> key(card.key) { PlaylistPage(card, tube, m, actions) { ui.playlist = null } } }
-            ui.channel?.let { id -> key(id) { ChannelPage(id, tube, m, actions, onSignIn = { ui.signInFor = Ask.SUBSCRIBE }) { ui.channel = null } } }
+            ui.playlist?.let { card -> key(card.key, Words.code) { PlaylistPage(card, tube, m, actions) { ui.playlist = null } } }
+            ui.channel?.let { id -> key(id, Words.code) { ChannelPage(id, tube, m, actions, onSignIn = { ui.signInFor = Ask.SUBSCRIBE }) { ui.channel = null } } }
         }
 
         val aspect = player?.state?.aspect ?: (16f / 9f)
@@ -342,9 +374,10 @@ private fun Shell(tube: YouTube, store: Store, remote: Remote, host: Host, versi
         if (player != null) VideoSurface(ui, player, fullRect, miniRect, full, insets, host.levels, PlayerExtras({ player.current?.let { host.share(link(it)) } }, { ui.playerSettings = true })) { full(!ui.fullscreen) }
 
         SettingsSheet(
-            ui.settings, tube, store, info, wide, foot,
+            ui.settings, tube, store, language, info, wide, foot,
             onSignOut = { tube.signOut(); ui.signedIn = false; ui.reload++ }, onSignIn = { ui.signIn = true },
             onSupport = { ui.settings = false; ui.support = true }, onLicenses = { ui.settings = false; ui.licenses = true },
+            page = ui.settingsPage, onPage = { ui.settingsPage = it },
         ) { ui.settings = false }
         LicensesSheet(ui.licenses, wide, foot) { ui.licenses = false }
         SupportSheet(ui.support, info, wide, foot) { ui.support = false }
@@ -357,7 +390,7 @@ private fun Shell(tube: YouTube, store: Store, remote: Remote, host: Host, versi
             ui.signIn = true
         }) { ui.signInFor = null }
         if (!full) Messages(remote, top)
-    }
+    } }
 
     BackHandler(enabled = ui.tab != 0 && !ui.expanded && !ui.paged) { ui.tab = 0 }
     BackHandler(enabled = ui.paged && !ui.covered) { ui.search = false; ui.bell = false; ui.signIn = false }
@@ -369,6 +402,7 @@ private fun Shell(tube: YouTube, store: Store, remote: Remote, host: Host, versi
             ui.menu != null -> ui.menu = null
             ui.signInFor != null -> ui.signInFor = null
             ui.comments.isNotEmpty() -> ui.comments.removeAt(ui.comments.lastIndex)
+            ui.settings && ui.settingsPage != SettingsPage.MAIN -> ui.settingsPage = SettingsPage.MAIN
             else -> { ui.settings = false; ui.support = false; ui.licenses = false }
         }
     }
@@ -379,7 +413,7 @@ private fun link(card: VideoCard) = if (card.browseId == null) "https://youtu.be
 @Composable
 private fun Browse(ui: PhoneUi, tube: YouTube, store: Store, info: AppInfo, m: PageMetrics, pm: PhoneMetrics, actions: CardActions, shorts: ShortsFeed, engine: VideoEngine, unread: Int, host: Host) {
     val scope = rememberCoroutineScope()
-    val sections = remember {
+    val sections = remember(Words.code) {
         listOf(
             Section(SectionIds.HOME, tr("toob_section_home"), "default", false, false),
             Section(SectionIds.SUBSCRIPTIONS, tr("toob_section_subscriptions"), "FEsubscriptions", true, true),
@@ -392,13 +426,14 @@ private fun Browse(ui: PhoneUi, tube: YouTube, store: Store, info: AppInfo, m: P
             Section(SectionIds.SPORTS, tr("toob_section_sports"), "FEtopics_sports", false, false),
         )
     }
-    val pages = remember(ui.reload) { SectionStore(tube, scope) }
-    val onShort: (VideoCard, List<VideoCard>) -> Unit = { card, list -> shorts.seed(card, list); ui.select(1) }
+    val pages = remember(ui.reload, Words.code) { SectionStore(tube, scope) }
+    val shortsOn = LocalFeatures.current.shorts
+    val onShort: (VideoCard, List<VideoCard>) -> Unit = { card, list -> if (shortsOn) { shorts.seed(card, list); ui.select(1) } else actions.open(card) }
     val bell: (() -> Unit)? = if (ui.signedIn) ({ ui.bell = true }) else null
     val search = { ui.search = true }
     val signIn = { ui.signIn = true }
     val shortsActive = ui.tab == 1 && !ui.paged && !ui.covered && ui.player == null
-    LaunchedEffect(shortsActive) { if (!shortsActive) engine.pause() }
+    LaunchedEffect(shortsActive) { if (!shortsActive) engine.unload() }
     AnimatedContent(
         ui.tab, Modifier.fillMaxSize(),
         transitionSpec = { (fadeIn(tween(350)) + slideInVertically(tween(500, easing = Ease)) { it / 80 }) togetherWith fadeOut(tween(160)) },
@@ -407,7 +442,7 @@ private fun Browse(ui: PhoneUi, tube: YouTube, store: Store, info: AppInfo, m: P
         Box(Modifier.fillMaxSize()) {
             when (tab) {
                 0 -> StartPage(pages, sections, shorts, pm, unread, actions, onShort, bell, search, ui.tops[0])
-                1 -> ShortsPage(shorts, tube, engine, shortsActive, pm, { ui.signInFor = it }, { id, token -> ui.comments += CommentsState(id, token) }, host::share, { ui.channel = it }, search)
+                1 -> ShortsPage(shorts, tube, engine, ui.sleep, shortsActive, pm, { ui.signInFor = it }, { id, token -> ui.comments += CommentsState(id, token) }, host::share, { ui.channel = it }, search)
                 2 -> SubsPage(tube, pages, sections, ui.signedIn, pm, unread, actions, onShort, { ui.channel = it }, bell, search, signIn, ui.tops[2])
                 else -> YouPage(tube, pages, sections, ui.signedIn, pm, actions, search, { ui.settings = true }, { ui.support = true }, signIn, { ui.playlist = it }, ui.tops[3])
             }
@@ -419,17 +454,17 @@ private fun Browse(ui: PhoneUi, tube: YouTube, store: Store, info: AppInfo, m: P
 private fun ChannelPage(id: String, tube: YouTube, m: PageMetrics, actions: CardActions, onSignIn: () -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var channel by remember { mutableStateOf<Channel?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
     var subscribed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempt) {
-        failed = false
-        runCatching { tube.channel(id) }.fold({ channel = it; subscribed = it.subscribed }, { failed = true })
+        failed = null
+        runCatching { tube.channel(id) }.fold({ channel = it; subscribed = it.subscribed }, { failed = failureText(it) })
     }
     Box(Modifier.fillMaxSize().background(Ink)) {
         val c = channel
         when {
-            failed -> Centered(m) { Notice(tr("toob_error_title"), tr("toob_feed_failed"), tr("toob_retry")) { attempt++ } }
+            failed != null -> Centered(m) { Notice(tr("toob_error_title"), failed, tr("toob_retry")) { attempt++ } }
             c == null -> LoadingFeed(Modifier.padding(top = m.top + 72.dp))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = m.bottom + 24.dp)) {
                 item(key = "head") {
@@ -471,22 +506,23 @@ private fun ChannelPage(id: String, tube: YouTube, m: PageMetrics, actions: Card
 private fun PlaylistPage(card: VideoCard, tube: YouTube, m: PageMetrics, actions: CardActions, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<FeedRow>?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     val more = remember { MoreResults() }
+    val title = when (card.browseId) { "VLWL" -> tr("toob_watch_later"); "VLLL" -> tr("toob_liked"); else -> card.title }
     LaunchedEffect(attempt) {
-        failed = false
-        runCatching { tube.browse(card.browseId.orEmpty()) }.fold({ rows = it }, { failed = true })
+        failed = null
+        runCatching { tube.browse(card.browseId.orEmpty()) }.fold({ rows = it }, { failed = failureText(it) })
     }
     Box(Modifier.fillMaxSize().background(Ink)) {
         val list = rows
         when {
-            failed -> Centered(m) { Notice(tr("toob_error_title"), tr("toob_feed_failed"), tr("toob_retry")) { attempt++ } }
+            failed != null -> Centered(m) { Notice(tr("toob_error_title"), failed, tr("toob_retry")) { attempt++ } }
             list == null -> LoadingFeed(Modifier.padding(top = m.top + 72.dp))
             else -> {
                 val items = (list.flatMap { it.items } + more.items).distinctBy { it.key }
                 if (items.isEmpty()) Centered(m) { Notice(tr("toob_empty_title"), null, null) }
-                else CardGrid(items, m, 60.dp, actions, compact = true, head = { Txt(card.title, 30f, weight = 900, lines = 2, line = 1.05f, spacing = -.05f) }) { more.load(scope, tube, list, items) }
+                else CardGrid(items, m, 60.dp, actions, compact = true, head = { Txt(title, 30f, weight = 900, lines = 2, line = 1.05f, spacing = -.05f) }) { more.load(scope, tube, list, items) }
             }
         }
         TopShade(m, onBack)
@@ -515,7 +551,9 @@ private fun BottomNav(ui: PhoneUi, height: Dp, foot: Dp, account: Account?, dot:
                 .padding(top = 4.dp, bottom = (foot - 14.dp).coerceAtLeast(0.dp))
         ) {
             Row(Modifier.fillMaxSize()) {
+                val shortsOn = LocalFeatures.current.shorts
                 Tabs.forEachIndexed { index, item ->
+                    if (index == 1 && !shortsOn) return@forEachIndexed
                     val on = index == ui.tab
                     val pop = remember { Animatable(1f) }
                     LaunchedEffect(on) { if (on) { pop.snapTo(.7f); pop.animateTo(1f, spring(.45f, 420f)) } }
@@ -538,7 +576,8 @@ private fun BottomNav(ui: PhoneUi, height: Dp, foot: Dp, account: Account?, dot:
 
 @Composable
 private fun Rail(ui: PhoneUi, top: Dp, foot: Dp) {
-    val y = animateFloatAsState(ui.tab.toFloat(), spring(.68f, 260f), label = "railY")
+    val shortsOn = LocalFeatures.current.shorts
+    val y = animateFloatAsState((if (!shortsOn && ui.tab > 1) ui.tab - 1 else ui.tab).toFloat(), spring(.68f, 260f), label = "railY")
     Column(
         Modifier.width(88.dp).fillMaxHeight().background(Color(0xFF08080A))
             .drawBehind { drawRect(Color.White.copy(alpha = .07f), Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }
@@ -551,6 +590,7 @@ private fun Rail(ui: PhoneUi, top: Dp, foot: Dp) {
             drawRoundRect(AppColors.Accent, Offset(-2.dp.toPx(), h * y.value + (h - bar) / 2), Size(6.dp.toPx(), bar), CornerRadius(3.dp.toPx()))
         }) {
             Tabs.forEachIndexed { index, item ->
+                if (index == 1 && !shortsOn) return@forEachIndexed
                 val on = index == ui.tab
                 val tint by animateColorAsState(if (on) Color.White else Color(0xFF85858C), tween(250), label = "railC")
                 Column(Modifier.size(88.dp, 72.dp).press(.92f) { ui.select(index) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

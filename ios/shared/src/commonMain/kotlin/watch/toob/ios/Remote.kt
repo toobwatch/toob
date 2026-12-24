@@ -3,6 +3,7 @@ package watch.toob.ios
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -16,14 +17,23 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+data class Features(val shorts: Boolean = true, val comments: Boolean = true, val support: Boolean = true, val feedback: Boolean = true)
+
+internal val LocalFeatures = staticCompositionLocalOf { Features() }
+
 class RemoteMessage(val id: String, val title: String, val text: String, val level: String, val modal: Boolean)
 
-class Remote(private val http: HttpClient, private val store: Store, private val app: String, code: String) {
-    private val language = when (code) { "he" -> "iw"; "id" -> "in"; else -> code }
+class Remote(private val http: HttpClient, private val store: Store, private val app: String, private val isTest: Boolean = false) {
+    private var language = "en"
 
     private var config: JsonElement? = store.get("config")?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
     var version by mutableIntStateOf(0)
         private set
+
+    fun speak(code: String) {
+        language = when (code) { "he" -> "iw"; "id" -> "in"; else -> code }
+        version++
+    }
 
     suspend fun refresh() {
         val day = now() / 86_400_000
@@ -37,7 +47,7 @@ class Remote(private val http: HttpClient, private val store: Store, private val
             }
         }
         val last = store.get("day")?.toLongOrNull()
-        if (last == day || store.get("stats") == "off" || !isEnabled("stats")) return
+        if (isTest || last == day || store.get("stats") == "off" || !isEnabled("stats")) return
         runCatching {
             val answer = http.post("$BASE/v1/checkin") {
                 contentType(ContentType.Application.Json)
@@ -53,11 +63,17 @@ class Remote(private val http: HttpClient, private val store: Store, private val
         }
     }
 
+    fun features() = Features(isEnabled("shorts"), isEnabled("comments"), isEnabled("support"), isEnabled("feedback"))
+
     fun isEnabled(key: String): Boolean {
         val flag = config.obj("flags").list().firstOrNull { it.obj("k").str() == key } ?: return true
         val devices = flag.obj("d").list().mapNotNull { it.str() }
-        return if (matches(flag.obj("v").str()) && (devices.isEmpty() || "ios" in devices)) flag.obj("on").str() != "false" else true
+        val countries = flag.obj("c").list().mapNotNull { it.str() }
+        val targeted = matches(flag.obj("v").str()) && (devices.isEmpty() || "ios" in devices) && (countries.isEmpty() || config.obj("country").str().orEmpty() in countries)
+        return if (targeted) flag.obj("on").str() != "false" && bucket() < (flag.obj("pct").str()?.toIntOrNull() ?: 100) else true
     }
+
+    private fun bucket(): Int = store.get("bucket")?.toIntOrNull() ?: (0..99).random().also { store.put("bucket", it.toString()) }
 
     fun blocked(): String? {
         config.at("locks", app).str()?.takeIf { it.isNotBlank() }?.let { return it }

@@ -15,6 +15,7 @@ import watch.toob.youtubeapi.service.internal.MediaServicePrefs
 import io.reactivex.Observable
 import io.reactivex.disposables.Disposable
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 internal object ChannelGroupServiceImpl: MediaServicePrefs.ProfileChangeListener,
     ChannelGroupService {
@@ -31,6 +32,15 @@ internal object ChannelGroupServiceImpl: MediaServicePrefs.ProfileChangeListener
     init {
         MediaServicePrefs.addListener(this)
         restoreData()
+    }
+
+    override fun onProfileChanging() {
+        val pending = mPersistAction ?: return
+        mPersistAction = null
+        if (!pending.isDisposed) {
+            pending.dispose()
+            persistDataReal()
+        }
     }
 
     override fun onProfileChanged() {
@@ -82,12 +92,55 @@ internal object ChannelGroupServiceImpl: MediaServicePrefs.ProfileChangeListener
         return findOrInitGroup(SUBSCRIPTIONS_GROUP_ID, SUBSCRIPTIONS_GROUP_NAME)
     }
 
+    override fun getSubscriptionGroup(): ItemGroup {
+        return getSubscribedChannelGroup()
+    }
+
+    override fun replaceSubscriptions(channels: List<Item>) {
+        synchronized(this) {
+            val fresh = ItemGroupImpl(SUBSCRIPTIONS_GROUP_ID, SUBSCRIPTIONS_GROUP_NAME, null, CopyOnWriteArrayList(channels))
+            val index = mChannelGroups.indexOfFirst { it.id == SUBSCRIPTIONS_GROUP_ID }
+            if (index >= 0) {
+                mChannelGroups[index] = fresh
+            } else {
+                mChannelGroups.add(0, fresh)
+            }
+        }
+        persistData()
+    }
+
+    override fun getSignedOutSubscriptions(): List<Item> {
+        if (MediaServicePrefs.isSignedOutProfile) {
+            return getSubscribedChannelGroup().items
+        }
+
+        return readSignedOutGroups().firstOrNull { it.id == SUBSCRIPTIONS_GROUP_ID }?.items ?: emptyList()
+    }
+
+    override fun setSignedOutSubscriptions(channels: List<Item>) {
+        if (MediaServicePrefs.isSignedOutProfile) {
+            replaceSubscriptions(channels)
+            return
+        }
+
+        val fresh = ItemGroupImpl(SUBSCRIPTIONS_GROUP_ID, SUBSCRIPTIONS_GROUP_NAME, null, CopyOnWriteArrayList(channels))
+        val groups = listOf<ItemGroup>(fresh) + readSignedOutGroups().filter { it.id != SUBSCRIPTIONS_GROUP_ID }
+        MediaServicePrefs.setSignedOutData(CHANNEL_GROUP_DATA, Helpers.mergeData(groups))
+    }
+
+    private fun readSignedOutGroups(): List<ItemGroup> =
+        Helpers.parseList(Helpers.splitData(MediaServicePrefs.getSignedOutData(CHANNEL_GROUP_DATA)), 0, ItemGroupImpl::fromString)
+
     fun getSubscribedChannelIds(): Array<String>? {
         return findChannelIdsForGroup(SUBSCRIPTIONS_GROUP_ID)
     }
 
     fun getNotificationChannelGroup(): ItemGroup {
         return findOrInitGroup(NOTIFICATIONS_GROUP_ID, NOTIFICATIONS_GROUP_NAME)
+    }
+
+    override fun getNotificationGroup(): ItemGroup {
+        return getNotificationChannelGroup()
     }
 
     fun getNotificationChannelIds(): Array<String>? {
@@ -195,10 +248,11 @@ internal object ChannelGroupServiceImpl: MediaServicePrefs.ProfileChangeListener
 
         if (subscribe) {
             val realCachedChannel = cachedChannel
+            val known = group.findItem(channelId)
             val newChannel = if (channelId == realCachedChannel?.channelId)
                 realCachedChannel
             else
-                ItemImpl(channelId, title, iconUrl)
+                ItemImpl(channelId, title ?: known?.title, iconUrl ?: known?.iconUrl)
             group.add(newChannel)
         } else {
             group.remove(channelId)
@@ -219,24 +273,33 @@ internal object ChannelGroupServiceImpl: MediaServicePrefs.ProfileChangeListener
     private fun restoreData(data: String?) {
         val split = Helpers.splitData(data)
 
-        mChannelGroups = Helpers.parseList(split, 0, ItemGroupImpl::fromString)
+        val groups: List<ItemGroup> = Helpers.parseList(split, 0, ItemGroupImpl::fromString)
+        mChannelGroups = CopyOnWriteArrayList(groups)
     }
 
+    @Synchronized
     fun persistData() {
         RxHelper.disposeActions(mPersistAction)
-        mPersistAction = RxHelper.runAsync(::persistDataReal, 5_000)
+        mPersistAction = RxHelper.runAsync(::persistDataReal, 500)
     }
 
+    override fun persistNow() {
+        synchronized(this) { RxHelper.disposeActions(mPersistAction) }
+        persistDataReal()
+    }
+
+    @Synchronized
     private fun persistDataReal() {
         MediaServicePrefs.setProfileData(CHANNEL_GROUP_DATA, Helpers.mergeData(mChannelGroups))
     }
 
+    @Synchronized
     private fun findOrInitGroup(id: String, title: String): ItemGroup {
         return findChannelGroupById(id) ?: initGroup(id, title)
     }
 
     private fun initGroup(id: String, title: String): ItemGroup {
-        val group = ItemGroupImpl(id, title, null, mutableListOf())
+        val group = ItemGroupImpl(id, title, null, CopyOnWriteArrayList())
         addChannelGroup(group)
 
         return group

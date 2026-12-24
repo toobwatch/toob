@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 
 import watch.toob.sharedutils.mylogger.Log;
+import watch.toob.common.app.presenters.AddDevicePresenter;
 import watch.toob.common.utils.Utils;
 
 public class RemoteControlReceiver extends BroadcastReceiver {
@@ -17,6 +18,7 @@ public class RemoteControlReceiver extends BroadcastReceiver {
         Log.d(TAG, "Initializing remote control listener...");
 
         try {
+            AddDevicePresenter.endStaleTrial(context);
             Utils.updateRemoteControlService(context);
         } catch (Exception e) {
             e.printStackTrace();

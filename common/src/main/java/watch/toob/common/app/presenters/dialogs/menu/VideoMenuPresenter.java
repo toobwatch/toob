@@ -13,6 +13,9 @@ import watch.toob.sharedutils.rx.RxHelper;
 import watch.toob.common.R;
 import watch.toob.common.app.models.data.Playlist;
 import watch.toob.common.app.models.data.Video;
+import watch.toob.common.app.models.local.LocalHistory;
+import watch.toob.common.app.models.local.LocalNotices;
+import watch.toob.common.app.models.local.LocalSubscriptions;
 import watch.toob.common.app.models.playback.controllers.CommentsController;
 import watch.toob.common.app.models.playback.manager.PlayerUI;
 import watch.toob.common.app.models.playback.service.VideoStateService;
@@ -27,6 +30,8 @@ import watch.toob.common.app.presenters.dialogs.menu.providers.ContextMenuManage
 import watch.toob.common.app.presenters.dialogs.menu.providers.ContextMenuProvider;
 import watch.toob.common.app.views.ChannelUploadsView;
 import watch.toob.common.app.views.PlaybackView;
+import watch.toob.common.misc.ChildMode;
+import watch.toob.common.misc.DeviceKind;
 import watch.toob.common.misc.MediaServiceManager;
 import watch.toob.common.misc.StreamReminderService;
 import watch.toob.common.prefs.BlockedChannelData;
@@ -115,17 +120,63 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
     }
 
     private VideoMenuPresenter(Context context) {
+        this(context, AppDialogPresenter.instance(context));
+    }
+
+    private VideoMenuPresenter(Context context, AppDialogPresenter dialogPresenter) {
         super(context);
         ServiceManager service = YouTubeServiceManager.instance();
         mMediaItemService = service.getMediaItemService();
         mServiceManager = MediaServiceManager.instance();
-        mDialogPresenter = AppDialogPresenter.instance(context);
+        mDialogPresenter = dialogPresenter;
 
         initMenuMapping();
     }
 
     public static VideoMenuPresenter instance(Context context) {
         return new VideoMenuPresenter(context);
+    }
+
+    public static boolean hasMenu(Context context, Video video) {
+        if (context == null || video == null) {
+            return false;
+        }
+
+        VideoMenuPresenter presenter = new VideoMenuPresenter(context, new AppDialogPresenter(context));
+        presenter.mVideo = video;
+        MediaServiceManager.instance().authCheck(() -> presenter.appendMenuItems(true), () -> presenter.appendMenuItems(false));
+
+        return !presenter.mDialogPresenter.isEmpty();
+    }
+
+    private void appendMenuItems(boolean isSigned) {
+        appendFavoriteButton();
+        if (!isSigned) {
+            appendRemoveFromContinueButton();
+        }
+
+        boolean isBlockLast = mVideo != null && !mVideo.hasVideo() && !mVideo.hasPlaylist() && !mVideo.isPlaylistAsChannel();
+        boolean isAccountHidden = isBlockLast && ChildMode.isEnabled(getContext());
+
+        for (Long menuItem : MainUIData.instance(getContext()).getMenuItemsOrdered()) {
+            if (isBlockLast && menuItem == MainUIData.MENU_ITEM_BLOCK_CHANNEL || isAccountHidden && menuItem == MainUIData.MENU_ITEM_SELECT_ACCOUNT) {
+                continue;
+            }
+
+            appendMenuItem(menuItem, isSigned);
+        }
+
+        if (isBlockLast) {
+            appendMenuItem(MainUIData.MENU_ITEM_BLOCK_CHANNEL, isSigned);
+        }
+    }
+
+    private void appendMenuItem(long menuItem, boolean isSigned) {
+        MenuAction menuAction = mMenuMapping.get(menuItem);
+
+        if (menuAction != null && (isSigned || !menuAction.isAuth()) && !ChildMode.isMenuItemBlocked(getContext(), menuItem)) {
+            menuAction.run();
+        }
     }
 
     @Override
@@ -169,7 +220,10 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                                 mPlaylistInfos = videoPlaylistInfos;
                                 prepareAndShowDialogSigned();
                             },
-                            error -> Log.e(TAG, "Add to recent playlist error: %s", error.getMessage())
+                            error -> {
+                                Log.e(TAG, "Add to recent playlist error: %s", error.getMessage());
+                                prepareAndShowDialogSigned();
+                            }
                     );
         } else {
             prepareAndShowDialogSigned();
@@ -183,15 +237,11 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
 
         appendReturnToBackgroundVideoButton();
 
-        for (Long menuItem : MainUIData.instance(getContext()).getMenuItemsOrdered()) {
-            MenuAction menuAction = mMenuMapping.get(menuItem);
-            if (menuAction != null) {
-                menuAction.run();
-            }
-        }
+        appendMenuItems(true);
 
         if (!mDialogPresenter.isEmpty()) {
             String title = mVideo != null ? mVideo.getTitle() : null;
+            mDialogPresenter.setKicker(getMenuKicker());
             mDialogPresenter.showDialog(title);
         }
     }
@@ -203,17 +253,41 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
 
         appendReturnToBackgroundVideoButton();
 
-        for (Long menuItem : MainUIData.instance(getContext()).getMenuItemsOrdered()) {
-            MenuAction menuAction = mMenuMapping.get(menuItem);
-            if (menuAction != null && !menuAction.isAuth()) {
-                menuAction.run();
-            }
-        }
+        appendMenuItems(false);
 
         if (!mDialogPresenter.isEmpty()) {
             String title = mVideo != null ? mVideo.getTitle() : null;
+            mDialogPresenter.setKicker(getMenuKicker());
             mDialogPresenter.showDialog(title);
         }
+    }
+
+    private String getMenuKicker() {
+        if (mVideo != null && !mVideo.hasVideo()) {
+            if (mVideo.hasPlaylist() || mVideo.isPlaylistAsChannel()) {
+                return getContext().getString(R.string.toob_kind_playlist);
+            }
+            if (mVideo.isChannel()) {
+                return getContext().getString(R.string.toob_kind_channel);
+            }
+        }
+
+        return getKicker(mVideo);
+    }
+
+    private void appendRemoveFromContinueButton() {
+        if (mVideo == null || !mVideo.hasVideo() || ChildMode.isEnabled(getContext()) || !LocalHistory.isContinued(mVideo.videoId)) {
+            return;
+        }
+
+        String videoId = mVideo.videoId;
+
+        mDialogPresenter.appendSingleButton(
+                UiOptionItem.from(getContext().getString(R.string.toob_continue_remove), optionItem -> {
+                    mDialogPresenter.closeDialog();
+                    LocalHistory.dismiss(videoId);
+                    LocalNotices.show(getContext(), R.string.toob_continue_removed, LocalNotices.Kind.REMOVED);
+                }));
     }
 
     private void appendAddToWatchLaterButton() {
@@ -378,6 +452,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                                             )
                                     );
                                 }
+                                mDialogPresenter.setKicker("");
                                 mDialogPresenter.showDialog(reasons.getTitle());
                             } else {
                                 removeSuggestedItemAndClose();
@@ -449,12 +524,12 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         String channelId = mVideo.channelId;
         String channelName = mVideo.getAuthor();
 
-        if (channelName == null) {
-            return;
-        }
-
         BlockedChannelData blockedChannelData = BlockedChannelData.instance(getContext());
         boolean isBlocked = blockedChannelData.containsChannel(channelId, channelName);
+
+        if (!isBlocked && !mVideo.hasVideo() && !BlockedChannelData.isChannelId(channelId)) {
+            return;
+        }
 
         String buttonText = isBlocked
                 ? getContext().getString(R.string.dialog_unblock_channel)
@@ -464,10 +539,15 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                 UiOptionItem.from(buttonText, optionItem -> {
                     if (isBlocked) {
                         blockedChannelData.removeChannel(channelId, channelName);
-                        MessageHelpers.showMessage(getContext(), R.string.channel_unblocked);
-                    } else {
+                        LocalNotices.show(getContext(), R.string.channel_unblocked, LocalNotices.Kind.DONE);
+                    } else if (BlockedChannelData.isChannelId(channelId)) {
                         blockedChannelData.addChannel(channelId, channelName);
-                        MessageHelpers.showMessage(getContext(), R.string.channel_blocked);
+                        LocalNotices.show(getContext(), R.string.channel_blocked, LocalNotices.Kind.DONE);
+                        renameBlockedChannel(blockedChannelData, channelId);
+                    } else {
+                        mDialogPresenter.closeDialog();
+                        blockUnknownChannel(blockedChannelData);
+                        return;
                     }
 
                     if (mCallback != null) {
@@ -478,6 +558,42 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                 }));
     }
 
+    private void renameBlockedChannel(BlockedChannelData blockedChannelData, String channelId) {
+        if (!mVideo.hasVideo()) {
+            return;
+        }
+
+        mServiceManager.loadMetadata(mVideo, metadata -> {
+            if (Helpers.equals(channelId, metadata.getChannelId())) {
+                blockedChannelData.renameChannel(channelId, metadata.getAuthor());
+            }
+        });
+    }
+
+    private void blockUnknownChannel(BlockedChannelData blockedChannelData) {
+        Video video = mVideo;
+        VideoMenuCallback callback = mCallback;
+
+        MessageHelpers.showMessage(getContext(), R.string.wait_data_loading);
+
+        mServiceManager.loadMetadata(video, metadata -> {
+            if (!BlockedChannelData.isChannelId(metadata.getChannelId())) {
+                MessageHelpers.showMessage(getContext(), R.string.msg_player_unknown_error);
+                return;
+            }
+
+            video.channelId = metadata.getChannelId();
+            blockedChannelData.rememberOwner(video.videoId, metadata.getChannelId());
+            blockedChannelData.addChannel(metadata.getChannelId(), metadata.getAuthor());
+            LocalNotices.show(getContext(), R.string.channel_blocked, LocalNotices.Kind.DONE);
+
+            if (callback != null) {
+                callback.onItemAction(video, VideoMenuCallback.ACTION_REMOVE);
+            }
+            showHideBlockedChannelsSection(blockedChannelData);
+        }, error -> MessageHelpers.showMessage(getContext(), R.string.msg_player_unknown_error), null);
+    }
+
     private void showHideBlockedChannelsSection(BlockedChannelData blockedChannelData) {
         if (blockedChannelData.getChannelCount() == 1) {
             BrowsePresenter.instance(getContext()).enableSection(MediaGroup.TYPE_BLOCKED_CHANNELS, true);
@@ -486,7 +602,43 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         }
     }
 
+    private void appendRemoveFromLocalHistoryButtons() {
+        if (mVideo == null || LocalHistory.find(mVideo.videoId) == null) {
+            return;
+        }
+
+        String videoId = mVideo.videoId;
+
+        mDialogPresenter.appendSingleButton(
+                UiOptionItem.from(getContext().getString(R.string.remove_from_history), optionItem -> {
+                    mDialogPresenter.closeDialog();
+                    LocalHistory.remove(videoId);
+                    LocalNotices.show(getContext(), R.string.toob_history_removed, LocalNotices.Kind.REMOVED);
+                    if (mCallback != null && mVideo.belongsToHistory()) {
+                        mCallback.onItemAction(mVideo, VideoMenuCallback.ACTION_REMOVE);
+                    }
+                }));
+
+        if (DeviceKind.isTouch(getContext())) {
+            return;
+        }
+
+        mDialogPresenter.appendSingleButton(
+                UiOptionItem.from(getContext().getString(R.string.clear_history), optionItem ->
+                        AppDialogUtil.showConfirmationDialog(getContext(), getContext().getString(R.string.header_history),
+                                getContext().getString(R.string.toob_history_clear_question), getContext().getString(R.string.toob_own_clear_text), () -> {
+                                    mDialogPresenter.closeDialog();
+                                    LocalHistory.clear();
+                                    LocalNotices.show(getContext(), R.string.toob_history_cleared, LocalNotices.Kind.REMOVED);
+                                }, () -> {})));
+    }
+
     private void appendRemoveFromHistoryButton() {
+        if (mIsRemoveFromHistoryButtonEnabled && !getSignInService().isSigned()) {
+            appendRemoveFromLocalHistoryButtons();
+            return;
+        }
+
         if (mVideo == null || !mVideo.belongsToHistory() || !mIsRemoveFromHistoryButtonEnabled) {
             return;
         }
@@ -575,6 +727,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                     MediaServiceManager.instance().updateHistory(mVideo, mVideo.getDurationMs());
                     mVideo.markFullyViewed();
                     VideoStateService.instance(getContext()).save(new State(mVideo, mVideo.getDurationMs()));
+                    LocalHistory.record(mVideo, mVideo.getDurationMs(), mVideo.getDurationMs());
                     Playlist.instance().sync(mVideo);
                     mDialogPresenter.closeDialog();
                 }));
@@ -704,6 +857,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
 
     private void showLongTextDialog(String description) {
         mDialogPresenter.appendLongTextCategory(mVideo.getTitle(), UiOptionItem.from(description));
+        mDialogPresenter.setKicker(getKicker(mVideo));
         mDialogPresenter.showDialog(mVideo.getTitle());
     }
 
@@ -716,11 +870,18 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
             return;
         }
 
-        mVideo.isSubscribed = mVideo.isSubscribed || mVideo.belongsToSubscriptions() || mVideo.belongsToChannelUploads();
+        boolean isSigned = getSignInService().isSigned();
+        boolean canSubscribeOnly = !isSigned && !hasLocalSubscription(null);
+
+        if (!isSigned && (canSubscribeOnly || mVideo.channelId != null)) {
+            mVideo.isSubscribed = !canSubscribeOnly && hasLocalSubscription(mVideo.channelId);
+        } else {
+            mVideo.isSubscribed = mVideo.isSubscribed || mVideo.belongsToSubscriptions() || (mVideo.isChannel() && mVideo.belongsToChannelUploads());
+        }
 
         mDialogPresenter.appendSingleButton(
                 UiOptionItem.from(getContext().getString(
-                        mVideo.isSynced || mVideo.isSubscribed || (!getSignInService().isSigned() && mVideo.channelId != null) ? mVideo.isSubscribed ?
+                        mVideo.isSynced || mVideo.isSubscribed || canSubscribeOnly || (!isSigned && mVideo.channelId != null) ? mVideo.isSubscribed ?
                                 R.string.unsubscribe_from_channel : R.string.subscribe_to_channel : R.string.subscribe_unsubscribe_from_channel),
                         optionItem -> toggleSubscribe()));
     }
@@ -758,7 +919,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                         getContext().getString(R.string.add_to_playback_queue),
                         optionItem -> {
                             mVideo.fromQueue = true;
-                            playlist.add(mVideo);
+                            playlist.addToQueue(mVideo);
                             if (mCallback != null) {
                                 mCallback.onItemAction(mVideo, VideoMenuCallback.ACTION_ADD_TO_QUEUE);
                             }
@@ -915,12 +1076,21 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         }
     }
 
+    private boolean hasLocalSubscription(String channelId) {
+        return channelId != null ? LocalSubscriptions.contains(channelId) : !LocalSubscriptions.read().isEmpty();
+    }
+
     private void toggleSubscribe() {
         if (mVideo == null) {
             return;
         }
 
-        if (mVideo.isSynced || mVideo.isSubscribed || mVideo.isChannel() || (!getSignInService().isSigned() && mVideo.channelId != null)) {
+        if (!getSignInService().isSigned()) {
+            toggleLocalSubscription();
+            return;
+        }
+
+        if (mVideo.isSynced || mVideo.isSubscribed || mVideo.isChannel()) {
             toggleSubscribe(mVideo);
         } else {
             MessageHelpers.showMessage(getContext(), R.string.wait_data_loading);
@@ -929,6 +1099,43 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                 mVideo.sync(metadata);
                 toggleSubscribe(mVideo);
             });
+        }
+    }
+
+    private void toggleLocalSubscription() {
+        Video video = mVideo;
+        VideoMenuCallback callback = mCallback;
+
+        if (BlockedChannelData.isChannelId(video.channelId)) {
+            closeDialog();
+            toggleLocalSubscription(video, callback, video.getAuthor(), video.isChannel() ? video.cardImageUrl : null);
+            return;
+        }
+
+        if (!video.hasVideo()) {
+            MessageHelpers.showMessage(getContext(), R.string.msg_player_unknown_error);
+            return;
+        }
+
+        closeDialog();
+        MessageHelpers.showMessage(getContext(), R.string.wait_data_loading);
+
+        mServiceManager.loadMetadata(video, metadata -> {
+            if (!BlockedChannelData.isChannelId(metadata.getChannelId())) {
+                MessageHelpers.showMessage(getContext(), R.string.msg_player_unknown_error);
+                return;
+            }
+
+            video.channelId = metadata.getChannelId();
+            toggleLocalSubscription(video, callback, metadata.getAuthor(), metadata.getAuthorImageUrl());
+        }, error -> MessageHelpers.showMessage(getContext(), R.string.msg_player_unknown_error), null);
+    }
+
+    private void toggleLocalSubscription(Video video, VideoMenuCallback callback, String title, String imageUrl) {
+        video.isSubscribed = LocalSubscriptions.toggle(getContext(), video.channelId, title, imageUrl);
+
+        if (!video.isSubscribed && callback != null) {
+            callback.onItemAction(video, VideoMenuCallback.ACTION_UNSUBSCRIBE);
         }
     }
 
@@ -950,7 +1157,8 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
             mCallback.onItemAction(video, VideoMenuCallback.ACTION_UNSUBSCRIBE);
         }
 
-        MessageHelpers.showMessage(getContext(), getContext().getString(!video.isSubscribed ? R.string.unsubscribed_from_channel : R.string.subscribed_to_channel));
+        LocalNotices.show(getContext(), video.isSubscribed ? R.string.subscribed_to_channel : R.string.unsubscribed_from_channel,
+                video.isSubscribed ? LocalNotices.Kind.DONE : LocalNotices.Kind.REMOVED);
     }
 
     @Override
@@ -1015,7 +1223,6 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         mMenuMapping.put(MainUIData.MENU_ITEM_OPEN_PLAYLIST, new MenuAction(this::appendOpenPlaylistButton, false));
         mMenuMapping.put(MainUIData.MENU_ITEM_SUBSCRIBE, new MenuAction(this::appendSubscribeButton, false));
         mMenuMapping.put(MainUIData.MENU_ITEM_EXCLUDE_FROM_CONTENT_BLOCK, new MenuAction(this::appendToggleExcludeFromContentBlockButton, false));
-        mMenuMapping.put(MainUIData.MENU_ITEM_PIN_TO_SIDEBAR, new MenuAction(this::appendTogglePinVideoToSidebarButton, false));
         mMenuMapping.put(MainUIData.MENU_ITEM_SAVE_REMOVE_PLAYLIST, new MenuAction(this::appendSaveRemovePlaylistButton, false));
         mMenuMapping.put(MainUIData.MENU_ITEM_OPEN_DESCRIPTION, new MenuAction(this::appendOpenDescriptionButton, false));
         mMenuMapping.put(MainUIData.MENU_ITEM_SHARE_LINK, new MenuAction(this::appendShareLinkButton, false));

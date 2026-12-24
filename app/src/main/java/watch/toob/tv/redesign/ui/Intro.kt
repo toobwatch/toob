@@ -33,27 +33,29 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val INTRO_MS = 3_450f
-private const val LETTER_START_MS = 150f
-private const val LETTER_STEP_MS = 90f
-private const val LETTER_MS = 700f
-private const val GLINT_START_MS = 1_100f
-private const val GLINT_MS = 1_200f
-private const val FLY_START_MS = 2_200f
-private const val FLY_MS = 750f
-private const val REVEAL_START_MS = 2_620f
-private const val REVEAL_MS = 700f
-private const val SHIFT_MS = 800f
+private const val INTRO_MS = 2_800f
+private const val LETTER_START_MS = 60f
+private const val LETTER_STEP_MS = 80f
+private const val LETTER_MS = 620f
+private const val GLINT_START_MS = 780f
+private const val GLINT_MS = 1_000f
+private const val FLY_START_MS = 1_800f
+private const val FLY_MS = 700f
+private const val REVEAL_START_MS = 2_140f
+private const val REVEAL_MS = 640f
+private const val SHIFT_MS = 660f
 
 private const val BIG_SCALE = 4.3f
 private const val PULSE_MS = 2_400f
 private const val MAX_STEP_MS = 34f
 
-private const val SETTLE_MS = 1_200f
-private const val IMAGE_LIMIT_MS = 3_500f
-private const val STEADY_LIMIT_MS = 5_000f
+private const val SETTLE_MS = 300f
+private const val IMAGE_LIMIT_MS = 1_200f
+private const val STEADY_LIMIT_MS = 1_500f
 private const val WAIT_LIMIT_MS = 9_000f
-private const val STEADY_FRAMES = 20
+private const val STEADY_FRAMES = 8
+private const val START_LIMIT_MS = 700f
+private const val START_FRAMES = 4
 
 private val FlyEasing = CubicBezierEasing(0.6f, 0f, 0.2f, 1f)
 
@@ -71,6 +73,8 @@ class IntroState(enabled: Boolean) {
     internal var playing by mutableStateOf(false)
     internal var time by mutableFloatStateOf(0f)
     internal var waited by mutableFloatStateOf(0f)
+    internal var held by mutableFloatStateOf(0f)
+    internal var flying by mutableStateOf(false)
 }
 
 internal val LocalIntro = staticCompositionLocalOf { IntroState(false) }
@@ -80,7 +84,11 @@ private fun part(time: Float, start: Float, length: Float) = ((time - start) / l
 private fun mix(from: Float, to: Float, p: Float) = from + (to - from) * p
 
 internal fun Modifier.introContent(intro: IntroState): Modifier = graphicsLayer {
-    if (intro.done || !intro.playing) return@graphicsLayer
+    if (intro.done) return@graphicsLayer
+    if (!intro.flying) {
+        alpha = if (intro.held > 0f && intro.contentReady) 1f else 0f
+        return@graphicsLayer
+    }
     val t = intro.time
     alpha = if (t < REVEAL_START_MS) 0f else 1f
     translationY = 24.dp.toPx() * (1f - Smooth.transform(part(t, REVEAL_START_MS, SHIFT_MS)))
@@ -120,12 +128,19 @@ internal fun IntroOverlay(intro: IntroState) {
             intro.waited += counted
             settled = if (intro.contentReady) settled + counted else 0f
             steady = if (step < slowFrame) steady + 1 else 0
+            if (!intro.playing) {
+                intro.playing = steady >= START_FRAMES || intro.waited >= START_LIMIT_MS
+                continue
+            }
+            intro.time = min(FLY_START_MS, intro.time + min(step, MAX_STEP_MS))
+            if (intro.time < FLY_START_MS) continue
+            intro.held += min(step, MAX_STEP_MS)
             val imagesReady = ImageLoads.pending <= 0 || settled >= IMAGE_LIMIT_MS
             val calm = steady >= STEADY_FRAMES || settled >= STEADY_LIMIT_MS
             ready = settled >= SETTLE_MS && imagesReady && calm || intro.waited >= WAIT_LIMIT_MS
         }
 
-        intro.playing = true
+        intro.flying = true
         while (intro.time < INTRO_MS) {
             intro.time = min(INTRO_MS, intro.time + min(frame(), MAX_STEP_MS))
         }
@@ -149,7 +164,8 @@ private fun DrawScope.drawGlow(intro: IntroState) {
     val calm = part(intro.waited, 0f, 900f) * (0.42f - 0.18f * cos(intro.waited / PULSE_MS * 2f * PI.toFloat()))
     val rise = FastOutSlowInEasing.transform(part(intro.time, 0f, 700f))
     val fall = 1f - FastOutSlowInEasing.transform(part(intro.time, FLY_START_MS, 600f))
-    val strength = mix(calm, 1f, rise) * fall
+    val breath = 1f - 0.3f * (0.5f - 0.5f * cos(intro.held / PULSE_MS * 2f * PI.toFloat()))
+    val strength = mix(calm, 1f, rise) * fall * breath
     if (strength <= 0.003f) return
     val radius = size.width * 0.47f * (0.85f + 0.2f * Smooth.transform(part(intro.time, 0f, 3_000f)))
     scale(1f, 0.58f) {

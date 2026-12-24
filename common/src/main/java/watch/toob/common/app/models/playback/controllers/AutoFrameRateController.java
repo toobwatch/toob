@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import watch.toob.sharedutils.helpers.Helpers;
 import watch.toob.sharedutils.mylogger.Log;
+import watch.toob.common.utils.AppDialogUtil;
 import watch.toob.common.R;
 import watch.toob.common.app.models.data.Video;
 import watch.toob.common.app.models.playback.BasePlayerController;
@@ -320,7 +321,7 @@ public class AutoFrameRateController extends BasePlayerController implements Aut
 
         for (int pauseMs : Helpers.range(0, 15_000, 250)) {
             @SuppressLint("StringFormatMatches")
-            String optionTitle = pauseMs == 0 ? context.getString(R.string.option_never) : context.getString(R.string.auto_frame_rate_sec, pauseMs / 1_000f);
+            String optionTitle = pauseMs == 0 ? context.getString(R.string.option_never) : context.getString(R.string.auto_frame_rate_sec, AppDialogUtil.formatNumber(context, pauseMs / 1_000f));
             options.add(UiOptionItem.from(optionTitle,
                     optionItem -> {
                         playerData.setAfrPauseMs(pauseMs);

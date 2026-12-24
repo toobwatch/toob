@@ -7,11 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import watch.toob.common.misc.MotherActivity
 import watch.toob.tv.redesign.ui.AppTheme
 import watch.toob.tv.redesign.ui.ChannelScreen
 import watch.toob.tv.redesign.ui.ToobScreenRoot
+import watch.toob.tv.redesign.ui.screenDensity
+import watch.toob.tv.redesign.youtube.BackendInit
 
 class ToobChannelActivity : MotherActivity() {
     private lateinit var controller: ChannelController
@@ -22,6 +23,7 @@ class ToobChannelActivity : MotherActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(null)
+        BackendInit.ensure(this)
         window.setBackgroundDrawable(null)
         created = true
         controller = ChannelController(this)
@@ -29,21 +31,22 @@ class ToobChannelActivity : MotherActivity() {
         val presenter = controller.presenter
         setContent {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val density = Density(density = constraints.maxWidth / 960f, fontScale = 1f)
+                val density = screenDensity(constraints.maxWidth)
                 CompositionLocalProvider(LocalDensity provides density) {
                     AppTheme {
-                        ToobScreenRoot(onMenu = { card -> state.video(card)?.let(presenter::onVideoItemLongClicked) }) { bar ->
+                        ToobScreenRoot(onMenu = controller::openMenu) { bar ->
                             ChannelScreen(
                                 state = state,
                                 bar = bar,
                                 onOpen = presenter::onVideoItemClicked,
                                 onScrollEnd = presenter::onScrollEnd,
-                                onSubscribe = controller::toggleSubscribe,
+                                onSubscribe = { if (state.blocked) controller.unblock() else controller.toggleSubscribe() },
                                 onSearch = { state.searchOpen = true },
                                 onSubmitSearch = controller::submitSearch,
                                 onClearSearch = controller::clearSearch,
                                 onSort = { presenter.onSearchSettingsClicked() },
                                 onBack = ::finish,
+                                onRetry = controller::retry,
                             )
                         }
                     }

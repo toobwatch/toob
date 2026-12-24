@@ -55,6 +55,9 @@ public class SurfacePlaybackFragment extends PlaybackSupportFragment {
             if (mVideoFitted && (r - l != or - ol || b - t != ob - ot || l != ol || t != ot)) {
                 v.post(() -> applyFit(true, false));
             }
+            if (r - l != or - ol || b - t != ob - ot) {
+                v.post(this::scaleIfNeeded);
+            }
         });
         mLeanbackSubtitles = root.findViewById(watch.toob.tv.R.id.leanback_subtitles);
         mSubtitlesPadding = mLeanbackSubtitles.getPaddingLeft();
@@ -73,6 +76,16 @@ public class SurfacePlaybackFragment extends PlaybackSupportFragment {
         mVideoAspectRatio = ((float) width) / height;
         onVideoAspect(mVideoAspectRatio);
         mVideoSurfaceRoot.setAspectRatio(calculateAspectRatio());
+    }
+
+    protected void renewVideoSurface() {
+        if (!(mVideoSurfaceWrapper instanceof TextureViewWrapper) || mVideoSurfaceRoot == null) {
+            return;
+        }
+
+        View surfaceView = mVideoSurfaceWrapper.getSurfaceView();
+        mVideoSurfaceRoot.removeView(surfaceView);
+        mVideoSurfaceRoot.addView(surfaceView, 0);
     }
 
     protected void onVideoAspect(float ratio) {
@@ -293,12 +306,15 @@ public class SurfacePlaybackFragment extends PlaybackSupportFragment {
             width = mVideoSurfaceRoot.getHeight();
             height = (int) (mVideoSurfaceRoot.getHeight() / ratio);
         } else {
-            width = mVideoSurfaceRoot.getWidth();
-            height = mVideoSurfaceRoot.getHeight();
+            width = ViewGroup.LayoutParams.MATCH_PARENT;
+            height = ViewGroup.LayoutParams.MATCH_PARENT;
         }
 
         View textureView = mVideoSurfaceWrapper.getSurfaceView();
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) textureView.getLayoutParams();
+        if (params.width == width && params.height == height && params.gravity == Gravity.CENTER) {
+            return;
+        }
         params.width = width;
         params.height = height;
         params.gravity = Gravity.CENTER;

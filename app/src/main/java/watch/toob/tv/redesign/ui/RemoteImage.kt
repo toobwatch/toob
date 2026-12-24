@@ -1,5 +1,6 @@
 package watch.toob.tv.redesign.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,6 +27,29 @@ import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
+import kotlinx.coroutines.CompletableDeferred
+
+internal suspend fun preloadImage(context: Context, url: String, width: Int, height: Int): Boolean {
+    val glide = Glide.with(context.applicationContext)
+    val loaded = CompletableDeferred<Boolean>()
+    val target = object : CustomTarget<Bitmap>(width, height) {
+        override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
+            loaded.complete(true)
+        }
+
+        override fun onLoadFailed(errorDrawable: Drawable?) {
+            loaded.complete(false)
+        }
+
+        override fun onLoadCleared(placeholder: Drawable?) = Unit
+    }
+    try {
+        glide.asBitmap().load(url).downsample(DownsampleStrategy.AT_MOST).into(target)
+        return loaded.await()
+    } finally {
+        glide.clear(target)
+    }
+}
 
 internal fun backdropCandidates(urls: List<String>): List<String> {
     val out = ArrayList<String>(urls.size + 1)

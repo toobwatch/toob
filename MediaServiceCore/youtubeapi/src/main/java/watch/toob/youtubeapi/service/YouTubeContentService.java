@@ -124,6 +124,20 @@ class YouTubeContentService implements ContentService {
     }
 
     @Override
+    public Observable<MediaGroup> getSubscriptionFeedObserve(List<String> channelIds) {
+        return RxHelper.create(emitter -> {
+            checkSigned();
+
+            RssService.loadFeed(channelIds, MediaGroup.TYPE_SUBSCRIPTIONS, group -> {
+                emitter.onNext(group);
+                return !emitter.isDisposed();
+            });
+
+            emitter.onComplete();
+        });
+    }
+
+    @Override
     public MediaGroup getSubscribedChannels() {
         checkSigned();
 
@@ -392,7 +406,7 @@ class YouTubeContentService implements ContentService {
     private List<MediaGroup> getChannelSortingOptions(String channelId) {
         checkSigned();
 
-        return getBrowseService2().getChannelSortingOptions(channelId);
+        return getBrowseService2().getChannelSortingOptions(UtilsService.canonicalChannelId(channelId));
     }
 
     @Override
@@ -409,7 +423,7 @@ class YouTubeContentService implements ContentService {
     public MediaGroup getChannelSearch(String channelId, String query) {
         checkSigned();
 
-        return getBrowseService2().getChannelSearch(channelId, query);
+        return getBrowseService2().getChannelSearch(UtilsService.canonicalChannelId(channelId), query);
     }
 
     @Override

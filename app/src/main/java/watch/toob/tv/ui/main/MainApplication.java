@@ -1,6 +1,5 @@
 package watch.toob.tv.ui.main;
 
-import android.os.Build.VERSION;
 
 import androidx.annotation.NonNull;
 import androidx.multidex.MultiDexApplication;
@@ -8,7 +7,9 @@ import androidx.work.Configuration;
 
 import watch.toob.sharedutils.helpers.Helpers;
 import watch.toob.sharedutils.helpers.MessageHelpers;
+import watch.toob.sharedutils.okhttp.TrustedRoots;
 import watch.toob.common.app.models.data.BrowseSection;
+import watch.toob.common.app.models.local.LocalNotices;
 import watch.toob.common.app.presenters.BrowsePresenter;
 import watch.toob.common.app.views.AddDeviceView;
 import watch.toob.common.app.views.AppDialogView;
@@ -27,18 +28,18 @@ import watch.toob.common.prefs.NetworkData;
 import watch.toob.common.prefs.PlayerData;
 import watch.toob.common.prefs.PlayerTweaksData;
 import watch.toob.common.remote.Remote;
-import watch.toob.tv.ui.adddevice.AddDeviceActivity;
+import watch.toob.tv.redesign.connect.ToobConnectActivity;
+import watch.toob.tv.redesign.transfer.ToobTransferActivity;
+import watch.toob.common.app.views.TransferView;
 import watch.toob.tv.redesign.HomeActivity;
 import watch.toob.tv.redesign.phone.PhoneActivity;
 import watch.toob.tv.redesign.channel.ToobChannelActivity;
 import watch.toob.tv.redesign.channel.ToobChannelUploadsActivity;
 import watch.toob.tv.redesign.dialog.ToobDialogActivity;
+import watch.toob.tv.redesign.search.ToobSearchActivity;
 import watch.toob.tv.redesign.signin.ToobSignInActivity;
 import android.app.Activity;
-import watch.toob.tv.ui.dialogs.AppDialogActivity;
-import watch.toob.tv.ui.dialogs.AppDialogActivityOpaque;
 import watch.toob.tv.ui.playback.PlaybackActivity;
-import watch.toob.tv.ui.search.tags.SearchTagsActivity;
 import watch.toob.tv.ui.webbrowser.WebBrowserActivity;
 
 import org.conscrypt.Conscrypt;
@@ -70,6 +71,7 @@ public class MainApplication extends MultiDexApplication implements Configuratio
             }
         }
 
+        TrustedRoots.install(this);
         setupGlobalExceptionHandler();
         setupViewManager();
         ExoMediaSourceFactory.installSabrLiveHead();
@@ -85,6 +87,9 @@ public class MainApplication extends MultiDexApplication implements Configuratio
         ViewManager viewManager = ViewManager.instance(this);
 
         boolean touch = DeviceKind.isTouch(this);
+        if (!touch) {
+            LocalNotices.replaceToasts();
+        }
         Class<? extends Activity> home = touch ? PhoneActivity.class : HomeActivity.class;
 
         viewManager.setRoot(home);
@@ -92,7 +97,8 @@ public class MainApplication extends MultiDexApplication implements Configuratio
         viewManager.register(BrowseView.class, home);
         viewManager.register(AppDialogView.class, ToobDialogActivity.class, home);
         viewManager.register(SignInView.class, ToobSignInActivity.class, home);
-        viewManager.register(AddDeviceView.class, AddDeviceActivity.class, home);
+        viewManager.register(AddDeviceView.class, ToobConnectActivity.class, home);
+        viewManager.register(TransferView.class, ToobTransferActivity.class, home);
         viewManager.register(WebBrowserView.class, WebBrowserActivity.class, home);
 
         if (touch) {
@@ -102,29 +108,10 @@ public class MainApplication extends MultiDexApplication implements Configuratio
             viewManager.register(ChannelUploadsView.class, home);
         } else {
             viewManager.register(PlaybackView.class, PlaybackActivity.class, home);
-            viewManager.register(SearchView.class, SearchTagsActivity.class, home);
+            viewManager.register(SearchView.class, ToobSearchActivity.class, home);
             viewManager.register(ChannelView.class, ToobChannelActivity.class, home);
             viewManager.register(ChannelUploadsView.class, ToobChannelUploadsActivity.class, home);
         }
-    }
-
-    private static Class<? extends AppDialogActivity> getDialogClass() {
-        Class<? extends AppDialogActivity> dialogClass;
-
-        if (VERSION.SDK_INT == 26
-                && Helpers.equalsAny(Helpers.getCrashlyticsDeviceName(),
-                "4S806_Z51S1 (Panasonic)",
-                "5S72Z_G20S (Panasonic)",
-                "9S60Z_ZQ21S (Panasonic)",
-                "Android Smart TV (MStar)",
-                "Xgimi TV (Xgimi Technology Co.,Ltd)",
-                "XGIMI TV (Xgimi Technology Co.,Ltd)"
-        )) {
-            dialogClass = AppDialogActivityOpaque.class;
-        } else {
-            dialogClass = AppDialogActivity.class;
-        }
-        return dialogClass;
     }
 
     private void setupGlobalExceptionHandler() {

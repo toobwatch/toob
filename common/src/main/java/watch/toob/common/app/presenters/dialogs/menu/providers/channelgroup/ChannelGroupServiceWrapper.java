@@ -86,8 +86,8 @@ public class ChannelGroupServiceWrapper implements ProfileChangeListener {
 
     private void restoreState() {
         String data = mPrefs.getChannelGroupData();
-        if (data != null) {
-            mPrefs.setChannelGroupData(null);
+        if (data != null && !data.isEmpty()) {
+            mPrefs.setChannelGroupData("");
             getService().exportData(data);
         }
     }

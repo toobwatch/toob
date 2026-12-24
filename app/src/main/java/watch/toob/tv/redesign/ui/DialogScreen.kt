@@ -3,6 +3,8 @@
 package watch.toob.tv.redesign.ui
 
 import watch.toob.tv.R
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,11 +32,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -60,16 +64,20 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -79,10 +87,12 @@ import watch.toob.tv.redesign.dialog.DialogRow
 import watch.toob.tv.redesign.dialog.DialogUiState
 import watch.toob.tv.redesign.dialog.LevelKind
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private val DlgBg = Color(0xFF121214)
 private val DlgRed = Color(0xFFE50914)
@@ -135,6 +145,7 @@ fun ToobDialogScreen(state: DialogUiState, onActivate: (rowIndex: Int) -> Unit, 
             k == Key.DirectionRight || k.isEnter() || k == Key.PageUp || k == Key.PageDown || k == Key.ChannelUp || k == Key.ChannelDown
         if (!handled) return false
         if (e.type != KeyEventType.KeyDown) return e.type == KeyEventType.KeyUp
+        if (k.isEnter() && e.nativeKeyEvent.repeatCount > 0) return true
         val page = k == Key.PageUp || k == Key.ChannelUp || k == Key.PageDown || k == Key.ChannelDown
         val dirDown = k == Key.DirectionDown || k == Key.PageDown || k == Key.ChannelDown
         when (l.kind) {
@@ -171,11 +182,23 @@ fun ToobDialogScreen(state: DialogUiState, onActivate: (rowIndex: Int) -> Unit, 
         return true
     }
 
+    val context = LocalContext.current
+    fun speak(): String? {
+        val l = state.levels.lastOrNull() ?: return null
+        val row = l.rows.getOrNull(focusOf(l))
+        return when (l.kind) {
+            LevelKind.TEXT -> spokenText(l.title, l.text)
+            LevelKind.CONFIRM -> spokenText(row?.title, l.title, l.text)
+            else -> spokenText(row?.title, row?.let { stateOf(it, context) }, row?.let(::subOf), l.title)
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
             .focusRequester(focusReq)
             .focusable()
+            .spoken(::speak)
             .onPreviewKeyEvent { handle(it) }
     ) {
         if (state.dimBackground.value) {
@@ -244,9 +267,9 @@ private fun LevelView(level: DialogLevel, mem: DialogFocus, parent: String?, dir
     }
 }
 
-private fun titleSize(s: String): Int {
-    val n = s.length
-    return if (n <= 10) 34 else if (n <= 14) 30 else if (n <= 19) 26 else if (n <= 25) 23 else 20
+private fun titleSize(s: String, scale: Float): Int {
+    val n = (s.length * scale).roundToInt()
+    return if (n <= 10) 34 else if (n <= 14) 30 else if (n <= 19) 26 else if (n <= 25) 23 else if (n <= 56) 20 else 17
 }
 
 @Composable
@@ -257,19 +280,20 @@ private fun PanelLevel(level: DialogLevel, mem: DialogFocus, parent: String?) {
     val scroll = remember { Animatable(0f) }
     val maxScroll = remember { mutableIntStateOf(0) }
     val cueCount = remember { mutableIntStateOf(0) }
-    val sz = titleSize(level.title)
+    val sz = titleSize(level.title, LocalDensity.current.fontScale)
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = 42.dp, end = 28.dp, top = 44.dp).fillMaxWidth()) {
             Text(
-                level.breadcrumb.ifEmpty { stringResource(R.string.toob_dialog_root) }.uppercase(),
+                level.breadcrumb.ifEmpty { level.kicker ?: stringResource(R.string.toob_dialog_root) }.uppercase(),
                 color = DlgRed, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(13.dp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(13.dp * textRoom()),
             )
             Text(
                 level.title, color = Color.White, fontSize = sz.sp, fontWeight = FontWeight.Black,
                 letterSpacing = (if (sz <= 23) -0.03f else -0.045f).em(sz),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                lineHeight = (sz * 1.18f).sp,
+                maxLines = if (sz <= 20) 2 else 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp, end = 50.dp),
             )
         }
@@ -344,31 +368,122 @@ private fun PanelLevel(level: DialogLevel, mem: DialogFocus, parent: String?) {
     }
 }
 
+private const val LONG_BUTTON = 12
+private const val LONG_QUESTION = 40
+
 private fun Float.em(sizeSp: Int) = (this * sizeSp).sp
 
 private val ContentTop = 8.dp
 
+private const val NEAR_ROWS = 9
+private const val WARM_ROWS = 24
+private const val JUMP_ROWS = 8
+private const val WARM_DELAY_MS = 320L
+private const val SURE_TITLE = 30
+private const val SURE_SUB = 45
+private const val SUB_LINES = 6
+private const val PATH_LINES = 6
+private const val SIMPLE_SCRIPTS_END = '\u0530'
+private val RowGap = 4.dp
+private val RowMinH = 42.dp
+private val RowPadX = 10.dp
+private val RowPadY = 7.dp
+private val RowSubTop = 2.5.dp
+private val RowSpacing = 10.dp
+private val DotSize = 9.dp
+private val RowsW = PanelW - 48.dp - 16.dp
+
+private val RowTitleStyle = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+private val RowTitleBold = RowTitleStyle.copy(fontWeight = FontWeight.Bold)
+private val RowSubStyle = TextStyle(fontFamily = InterFamily, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+
+private fun titleLines(row: DialogRow) = if ('\n' in row.title) PATH_LINES else 2
+
+private fun titleStyle(row: DialogRow) = if (row is DialogRow.Choice && row.selected) RowTitleBold else RowTitleStyle
+
+private fun subOf(row: DialogRow): String? = when (row) {
+    is DialogRow.Drill -> row.value?.takeIf { it.isNotEmpty() } ?: row.description
+    else -> row.description
+}?.takeIf { it.isNotEmpty() }
+
+private fun stateOf(row: DialogRow, context: Context): String? = when (row) {
+    is DialogRow.Switch -> context.getString(if (row.checked) R.string.toob_on else R.string.toob_off)
+    is DialogRow.Check -> context.getString(if (row.checked) R.string.toob_on else R.string.toob_off)
+    is DialogRow.Choice -> if (row.selected) context.getString(R.string.toob_speak_selected) else null
+    is DialogRow.Drill, is DialogRow.Action -> null
+}
+
+private fun markWidth(row: DialogRow): Dp = when (row) {
+    is DialogRow.Drill -> 15.dp
+    is DialogRow.Switch -> 36.dp
+    is DialogRow.Choice -> if (row.selected) 19.dp else 0.dp
+    is DialogRow.Check -> 19.dp
+    is DialogRow.Action -> 0.dp
+}
+
+private class RowSpans(val tops: FloatArray, val heights: FloatArray) {
+    val stamp = tops.contentHashCode() * 31 + heights.contentHashCode()
+    val total = if (tops.isEmpty()) 0f else tops.last() + heights.last()
+}
+
+private class RowRuler(private val measurer: TextMeasurer, private val density: Density) {
+    private val known = HashMap<String, Int>()
+
+    fun spans(rows: List<DialogRow>): RowSpans = with(density) {
+        val gap = RowGap.roundToPx()
+        val tops = FloatArray(rows.size)
+        val heights = FloatArray(rows.size)
+        var y = 0f
+        rows.forEachIndexed { i, row ->
+            tops[i] = y
+            heights[i] = heightOf(row).toFloat()
+            y += heights[i] + gap
+        }
+        RowSpans(tops, heights)
+    }
+
+    private fun Density.heightOf(row: DialogRow): Int {
+        val mark = markWidth(row)
+        val dot = if (row.mark != null) DotSize.roundToPx() + RowSpacing.roundToPx() else 0
+        val used = RowPadX.roundToPx() * 2 + dot + if (mark > 0.dp) mark.roundToPx() + RowSpacing.roundToPx() else 0
+        val width = (RowsW.roundToPx() - used - 2).coerceAtLeast(1)
+        val sub = subOf(row)
+        val text = textHeight(row.title, titleStyle(row), width, titleLines(row), SURE_TITLE) +
+            if (sub != null) RowSubTop.roundToPx() + textHeight(sub, RowSubStyle, width, SUB_LINES, SURE_SUB) else 0
+        return max(RowMinH.roundToPx(), text + RowPadY.roundToPx() * 2)
+    }
+
+    private fun textHeight(text: String, style: TextStyle, width: Int, maxLines: Int, sure: Int): Int {
+        val simple = text.length * density.fontScale <= sure && text.all { it < SIMPLE_SCRIPTS_END && it >= ' ' }
+        val shown = if (simple) "Ag" else text
+        return known.getOrPut("${style.hashCode()}/$width/$shown") {
+            measurer.measure(shown, style, overflow = TextOverflow.Ellipsis, maxLines = maxLines, constraints = Constraints(maxWidth = width)).size.height
+        }
+    }
+}
+
 @Composable
 private fun RowsBody(level: DialogLevel, focus: Int, scroll: Animatable<Float, *>, maxScroll: MutableIntState) {
     val rows = level.rows
-    val tops = remember(level.id, rows.size) { FloatArray(rows.size) }
-    val hs = remember(level.id, rows.size) { FloatArray(rows.size) }
-    var tick by remember(level.id, rows.size) { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val ruler = remember(measurer, density) { RowRuler(measurer, density) }
+    val spans = remember(ruler, rows) { ruler.spans(rows) }
+    val spansNow = rememberUpdatedState(spans)
     var vh by remember { mutableIntStateOf(0) }
     val pillTop = remember { Animatable(0f) }
     val pillH = remember { Animatable(0f) }
     var placed by remember(level.id) { mutableIntStateOf(0) }
-    val d = LocalDensity.current.density
+    var reach by remember(level.id) { mutableIntStateOf(NEAR_ROWS) }
+    var settled by remember(level.id) { mutableIntStateOf(focus) }
+    val d = density.density
 
-    LaunchedEffect(focus, tick, vh, rows.size) {
+    LaunchedEffect(focus, spans.stamp, vh, rows.size) {
         if (rows.isEmpty() || vh <= 0 || focus !in rows.indices) return@LaunchedEffect
-        val top = tops[focus]
-        val h = hs[focus]
-        if (h <= 0f) return@LaunchedEffect
-        val last = rows.lastIndex
-        val total = tops[last] + hs[last]
+        val top = spans.tops[focus]
+        val h = spans.heights[focus]
         val topPx = ContentTop.value * d
-        val maxS = max(0f, total + topPx + 22f * d - vh)
+        val maxS = max(0f, spans.total + topPx + 22f * d - vh)
         maxScroll.intValue = maxS.toInt()
         val m = 50f * d
         val yTop = top + topPx
@@ -390,15 +505,41 @@ private fun RowsBody(level: DialogLevel, focus: Int, scroll: Animatable<Float, *
                 launch { scroll.animateTo(s, tween(300, easing = Smooth)) }
             }
         }
+        settled = focus
     }
+    LaunchedEffect(level.id) {
+        delay(WARM_DELAY_MS)
+        while (reach < WARM_ROWS && reach < rows.size) {
+            withFrameNanos { }
+            reach++
+        }
+    }
+
+    val from = (settled.coerceIn(focus - JUMP_ROWS, focus) - reach).coerceAtLeast(0)
+    val to = (settled.coerceIn(focus, focus + JUMP_ROWS) + reach).coerceAtMost(rows.lastIndex)
 
     Box(
         Modifier
             .fillMaxSize()
             .onSizeChanged { vh = it.height }
     ) {
-        Box(
-            Modifier
+        Layout(
+            content = {
+                for (i in from..to) key(i) {
+                    DialogRowView(
+                        rows[i],
+                        {
+                            val pt = pillTop.value
+                            val ph = pillH.value
+                            val now = spansNow.value
+                            val h = now.heights.getOrElse(i) { 0f }
+                            if (placed != 1 || h <= 0f || ph <= 0f) 0f
+                            else ((min(now.tops[i] + h, pt + ph) - max(now.tops[i], pt)) / h).coerceIn(0f, 1f)
+                        },
+                    )
+                }
+            },
+            modifier = Modifier
                 .padding(horizontal = 8.dp)
                 .fillMaxWidth()
                 .wrapContentHeight(Alignment.Top, unbounded = true)
@@ -413,30 +554,12 @@ private fun RowsBody(level: DialogLevel, focus: Int, scroll: Animatable<Float, *
                             cornerRadius = CornerRadius(9.dp.toPx()),
                         )
                     }
-                }
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                rows.forEachIndexed { i, row ->
-                    DialogRowView(
-                        row,
-                        {
-                            val pt = pillTop.value
-                            val ph = pillH.value
-                            val measured = tick
-                            val ready = placed == 1 && measured >= 0
-                            val h = hs[i]
-                            if (!ready || h <= 0f || ph <= 0f) 0f
-                            else ((min(tops[i] + h, pt + ph) - max(tops[i], pt)) / h).coerceIn(0f, 1f)
-                        },
-                        Modifier.onGloballyPositioned {
-                            val y = it.positionInParent().y
-                            val h = it.size.height.toFloat()
-                            if (i < tops.size && (tops[i] != y || hs[i] != h)) {
-                                tops[i] = y; hs[i] = h; tick++
-                            }
-                        },
-                    )
-                }
+                },
+        ) { measurables, constraints ->
+            val width = constraints.maxWidth
+            val placeables = measurables.mapIndexed { n, row -> row.measure(Constraints.fixed(width, spans.heights[from + n].toInt())) }
+            layout(width, spans.total.toInt()) {
+                placeables.forEachIndexed { n, row -> row.place(0, spans.tops[from + n].toInt()) }
             }
         }
     }
@@ -475,7 +598,7 @@ private fun TextBody(
 }
 
 @Composable
-private fun DialogRowView(row: DialogRow, cover: () -> Float, modifier: Modifier) {
+private fun DialogRowView(row: DialogRow, cover: () -> Float) {
     val destructive = row is DialogRow.Action && row.destructive
     val selected = (row is DialogRow.Choice && row.selected)
     val baseTitle = when {
@@ -484,36 +607,28 @@ private fun DialogRowView(row: DialogRow, cover: () -> Float, modifier: Modifier
         else -> Color(0xBDFFFFFF)
     }
     val focTitle = if (destructive) Color(0xFFC40812) else Color.Black
-    val sub = when (row) {
-        is DialogRow.Drill -> row.value?.takeIf { it.isNotEmpty() } ?: row.description
-        else -> row.description
-    }?.takeIf { it.isNotEmpty() }
+    val sub = subOf(row)
 
     Row(
         Modifier
-            .fillMaxWidth()
-            .padding(bottom = 4.dp)
-            .then(modifier)
-            .heightIn(min = 42.dp)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .fillMaxSize()
+            .padding(horizontal = RowPadX, vertical = RowPadY),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(RowSpacing),
     ) {
+        row.mark?.let { Box(Modifier.size(DotSize).background(Color(it), RoundedCornerShape(50))) }
         Column(Modifier.weight(1f)) {
             BasicText(
                 row.title,
-                style = TextStyle(
-                    fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 18.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                ),
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = titleStyle(row),
+                maxLines = titleLines(row), overflow = TextOverflow.Ellipsis,
                 color = ColorProducer { lerp(baseTitle, focTitle, cover()) },
             )
             if (sub != null) {
                 BasicText(
                     sub,
-                    style = TextStyle(fontFamily = InterFamily, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
-                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.5.dp),
+                    style = RowSubStyle,
+                    maxLines = SUB_LINES, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = RowSubTop),
                     color = ColorProducer { lerp(Color(0x85FFFFFF), Color(0x99000000), cover()) },
                 )
             }
@@ -590,10 +705,11 @@ private fun ConfirmCard(level: DialogLevel, focusIdx: Int, enter: () -> Float) {
             .padding(start = 30.dp, end = 30.dp, top = 28.dp, bottom = 26.dp)
     ) {
         Text(
-            level.breadcrumb.substringAfterLast("›").trim().ifEmpty { stringResource(R.string.toob_dialog_confirm) }.uppercase(),
+            (level.kicker ?: level.breadcrumb.substringAfterLast("›").trim()).ifEmpty { stringResource(R.string.toob_dialog_confirm) }.uppercase(),
             color = DlgRed, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, maxLines = 1,
         )
-        Text(level.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, lineHeight = 36.sp, modifier = Modifier.padding(top = 5.dp), maxLines = 2)
+        if (level.title.length > LONG_QUESTION) Text(level.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp, modifier = Modifier.padding(top = 8.dp), maxLines = 8, overflow = TextOverflow.Ellipsis)
+        else Text(level.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, lineHeight = 36.sp, modifier = Modifier.padding(top = 5.dp), maxLines = 2)
         if (level.text.isNotEmpty()) {
             Text(level.text, color = Color(0xB8FFFFFF), fontSize = 14.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp), maxLines = 5, overflow = TextOverflow.Ellipsis)
         }
@@ -616,6 +732,7 @@ private fun ConfirmCard(level: DialogLevel, focusIdx: Int, enter: () -> Float) {
                 val destructive = row is DialogRow.Action && row.destructive
                 val baseC = if (destructive) Color(0xFFFF6B72) else Color(0xCCFFFFFF)
                 val focC = if (destructive) Color(0xFFC40812) else Color.Black
+                val long = LocalDensity.current.fontScale > 1f && row.title.length > LONG_BUTTON
                 Box(
                     Modifier
                         .size(150.dp, 42.dp)
@@ -624,7 +741,7 @@ private fun ConfirmCard(level: DialogLevel, focusIdx: Int, enter: () -> Float) {
                 ) {
                     BasicText(
                         row.title,
-                        style = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                        style = TextStyle(fontFamily = InterFamily, fontSize = if (long) 13.sp else 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
                         maxLines = 1,
                         color = ColorProducer { lerp(baseC, focC, (1f - abs(pill.value - i)).coerceIn(0f, 1f)) },
                     )

@@ -1,6 +1,7 @@
 package watch.toob.tv.redesign.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 enum class SectionLayout {
     ROWS,
@@ -32,12 +33,30 @@ interface SectionsRepository {
     fun sections(): List<Section>
 
     fun feed(section: Section): Flow<List<FeedRow>>
+
+    fun fresh(section: Section): Flow<List<FeedRow>> = feed(section)
+
+    fun keep(rows: List<FeedRow>) = Unit
+
+    fun isHidden(card: VideoCard): Boolean = false
+}
+
+interface OwnRepository {
+    fun channels(): List<VideoCard>
+
+    fun favorites(): List<VideoCard>
+
+    suspend fun complete(withChannels: Boolean = false)
 }
 
 interface SearchRepository {
     fun suggestions(query: String): Flow<List<String>>
 
     fun search(query: String): Flow<List<FeedRow>>
+
+    fun playlists(query: String): Flow<List<VideoCard>> = flowOf(emptyList())
+
+    fun isHidden(card: VideoCard): Boolean = false
 }
 
 data class SettingsCategory(val id: String, val title: String)

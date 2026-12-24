@@ -11,25 +11,27 @@ import watch.toob.sharedutils.helpers.Helpers;
 import watch.toob.sharedutils.helpers.MessageHelpers;
 import watch.toob.sharedutils.helpers.PermissionHelpers;
 import watch.toob.sharedutils.mylogger.Log;
+import watch.toob.sharedutils.prefs.SharedPreferencesBase;
 import watch.toob.sharedutils.rx.RxHelper;
 import watch.toob.common.R;
 import watch.toob.common.prefs.GeneralData;
-import watch.toob.common.prefs.HiddenPrefs;
 import watch.toob.common.utils.Utils;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.Arrays;
 import java.util.List;
 
 import io.reactivex.disposables.Disposable;
 
 public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
     private static final String TAG = BackupAndRestoreManager.class.getSimpleName();
-    private static final String BACKUP_DIR_NAME = "Backup";
+    private static final String BACKUP_DIR_NAME = BackupFiles.BACKUP_DIR;
     private final Context mContext;
-    private static final String SHARED_PREFS_SUBDIR = "shared_prefs";
-    private static final String FILES_SUBDIR = "files";
+    private static final String SHARED_PREFS_SUBDIR = BackupFiles.SHARED_PREFS_DIR;
+    private static final String FILES_SUBDIR = BackupFiles.FILES_DIR;
+    private static final String PREFERENCES_SUFFIX = "_preferences.xml";
     private final File mSharedPrefsDir;
     private final File mFilesDir;
     private final List<File> mBackupDirs;
@@ -121,9 +123,9 @@ public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
 
         if (FileHelpers.isExternalStorageReadable()) {
             if (hasStoragePermissions(mContext)) {
-                restoreData(backupName);
+                runRestore(backupName);
             } else {
-                mPendingHandler = () -> restoreData(backupName);
+                mPendingHandler = () -> runRestore(backupName);
                 verifyStoragePermissionsAndReturn();
             }
         }
@@ -172,7 +174,16 @@ public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
             return false;
         }
 
-        backupToDir(currentBackup);
+        SharedPreferencesBase.awaitWrites();
+
+        synchronized (BackupFiles.LOCK) {
+            try {
+                backupToDir(currentBackup);
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "Can't write the backup: %s", e.getMessage());
+                return false;
+            }
+        }
 
         if (hasAccessOnlyToAppFolders()) {
             mHelper.exportAppMediaFolder();
@@ -184,62 +195,234 @@ public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
         return !FileHelpers.isEmpty(new File(currentBackup, SHARED_PREFS_SUBDIR));
     }
 
-    public void backupToDir(File target) {
-        if (target.isDirectory()) {
-            FileHelpers.delete(target);
-        }
+    private void backupToDir(File target) throws IOException {
+        File staging = BackupFiles.createStaging(mContext, "backup");
+        File sharedPrefsDir = new File(staging, SHARED_PREFS_SUBDIR);
+        File filesDir = new File(staging, FILES_SUBDIR);
 
-        if (mSharedPrefsDir.isDirectory() && !FileHelpers.isEmpty(mSharedPrefsDir)) {
-            File destination = new File(target, mSharedPrefsDir.getName());
-            FileHelpers.copy(mSharedPrefsDir, destination, file -> Helpers.endsWithAny(file.getName(), Utils.BACKUP_PREFS), null);
+        try {
+            BackupFiles.makeDir(sharedPrefsDir);
 
-            FileHelpers.delete(new File(destination, HiddenPrefs.SHARED_PREFERENCES_NAME + ".xml"));
-        }
+            for (File file : BackupFiles.list(mSharedPrefsDir)) {
+                if (BackupFiles.isBackupPrefs(file)) {
+                    File complete = new File(file.getPath() + ".bak");
+                    BackupFiles.copyFile(complete.isFile() ? complete : file, new File(sharedPrefsDir, file.getName()));
+                }
+            }
 
-        if (mFilesDir.isDirectory() && !FileHelpers.isEmpty(mFilesDir)) {
-            File destination = new File(target, mFilesDir.getName());
-            FileHelpers.copy(mFilesDir, destination, null, dir -> Helpers.equalsAny(dir.getName(), Utils.BACKUP_DIRS));
+            copyDataDirs(mFilesDir, filesDir);
+
+            if (!BackupSecrets.remove(sharedPrefsDir, filesDir)) {
+                throw new IOException("Can't remove the account data");
+            }
+
+            BackupFiles.replaceDir(mContext, staging, target);
+        } finally {
+            FileHelpers.delete(staging);
         }
     }
 
-    private void restoreData(String backupName) {
-        Log.d(TAG, "App just updated. Restoring data...");
+    private void copyDataDirs(File source, File target) throws IOException {
+        BackupFiles.makeDir(target);
 
-        File currentBackup = getBackupCheck(backupName);
-        File sharedPrefsBackupDir = new File(currentBackup, SHARED_PREFS_SUBDIR);
-        File filesBackupDir = new File(currentBackup, FILES_SUBDIR);
+        for (String name : Utils.BACKUP_DIRS) {
+            File dir = new File(source, name);
 
-        if (FileHelpers.isEmpty(sharedPrefsBackupDir)) {
-            Log.d(TAG, "Oops. Backup folder is empty.");
-            MessageHelpers.showLongMessage(mContext, "Oops. Backup folder is empty.");
-            return;
-        }
+            if (!dir.isDirectory()) {
+                continue;
+            }
 
-        if (mSharedPrefsDir.isDirectory()) {
-            FileHelpers.delete(mSharedPrefsDir);
-        }
+            File targetDir = new File(target, name);
+            BackupFiles.makeDir(targetDir);
 
-        FileHelpers.copy(sharedPrefsBackupDir, mSharedPrefsDir);
-        FileHelpers.copy(filesBackupDir, mFilesDir);
-        fixFileNames(mSharedPrefsDir);
-
-        MessageHelpers.showMessage(mContext, R.string.msg_done);
-
-        new Handler(mContext.getMainLooper()).postDelayed(() -> Runtime.getRuntime().exit(0), 1_000);
-    }
-
-    private void fixFileNames(File dataDir) {
-        Collection<File> files = FileHelpers.listFileTree(dataDir);
-
-        String suffix = "_preferences.xml";
-        String targetName = mContext.getPackageName() + suffix;
-
-        for (File file : files) {
-            if (file.getName().endsWith(suffix) && !file.getName().endsWith(targetName)) {
-                FileHelpers.copy(file, new File(file.getParentFile(), targetName));
-                FileHelpers.delete(file);
+            for (File file : BackupFiles.list(dir)) {
+                if (file.isFile() && !file.getName().endsWith(".tmp")) {
+                    BackupFiles.copyFile(file, new File(targetDir, file.getName()));
+                }
             }
         }
+    }
+
+    private void runRestore(String backupName) {
+        Handler handler = new Handler(mContext.getMainLooper());
+
+        new Thread(() -> {
+            SharedPreferencesBase.awaitWrites();
+            SharedPreferencesBase.setWriteLocked(true);
+            boolean success = restoreData(backupName);
+            boolean hasAccounts = success && BackupSecrets.hasAccounts(mFilesDir);
+
+            handler.post(() -> {
+                if (!success) {
+                    SharedPreferencesBase.setWriteLocked(false);
+                    MessageHelpers.showLongMessage(mContext, R.string.toob_restore_failed);
+                    return;
+                }
+
+                if (hasAccounts) {
+                    MessageHelpers.showMessage(mContext, R.string.toob_restore_done_restart);
+                } else {
+                    MessageHelpers.showLongMessage(mContext, R.string.toob_restore_done_signin);
+                }
+
+                Utils.restartTheAppUnsaved(mContext, hasAccounts ? 1_500 : 3_000);
+            });
+        }, "toob-restore").start();
+    }
+
+    private boolean restoreData(String backupName) {
+        Log.d(TAG, "Restoring data...");
+
+        synchronized (BackupFiles.LOCK) {
+            BackupFiles.putBackAll(mContext);
+
+            File currentBackup = getBackupCheck(backupName);
+
+            if (currentBackup == null) {
+                return false;
+            }
+
+            File staging = null;
+
+            try {
+                staging = BackupFiles.createStaging(mContext, "restore");
+                File sharedPrefsDir = new File(staging, SHARED_PREFS_SUBDIR);
+                File filesDir = new File(staging, FILES_SUBDIR);
+
+                copySharedPrefs(new File(currentBackup, SHARED_PREFS_SUBDIR), sharedPrefsDir);
+                copyDataDirs(new File(currentBackup, FILES_SUBDIR), filesDir);
+
+                if (!BackupSecrets.keepCurrent(filesDir, mFilesDir)) {
+                    throw new IOException("Can't keep the current passwords");
+                }
+
+                replaceData(sharedPrefsDir, filesDir);
+
+                return true;
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "Can't restore the backup: %s", e.getMessage());
+                return false;
+            } finally {
+                FileHelpers.delete(staging);
+            }
+        }
+    }
+
+    private void copySharedPrefs(File source, File target) throws IOException {
+        BackupFiles.makeDir(target);
+
+        String currentName = mContext.getPackageName() + PREFERENCES_SUFFIX;
+        boolean isEmpty = true;
+
+        for (File file : BackupFiles.list(source)) {
+            if (!BackupFiles.isBackupPrefs(file)) {
+                continue;
+            }
+
+            String name = file.getName();
+
+            if (name.endsWith(PREFERENCES_SUFFIX) && !name.equals(currentName)) {
+                if (new File(source, currentName).isFile()) {
+                    continue;
+                }
+
+                name = currentName;
+            }
+
+            String text = FileHelpers.getFileContents(file);
+
+            if (text == null || !Helpers.endsWithAny(text.trim(), "</map>", "<map />", "<map/>")) {
+                throw new IOException("The backup is damaged: " + file.getName());
+            }
+
+            BackupFiles.copyFile(file, new File(target, name));
+            isEmpty = false;
+        }
+
+        if (isEmpty) {
+            throw new IOException("The backup is empty");
+        }
+    }
+
+    private void replaceData(File sharedPrefsDir, File filesDir) throws IOException {
+        File previousDir = BackupFiles.createStaging(mContext, "previous");
+        List<File[]> moved = new ArrayList<>();
+        List<File> added = new ArrayList<>();
+
+        try {
+            File previousPrefsDir = new File(previousDir, SHARED_PREFS_SUBDIR);
+
+            BackupFiles.makeDir(mSharedPrefsDir);
+            BackupFiles.makeDir(previousPrefsDir);
+
+            for (File file : BackupFiles.list(mSharedPrefsDir)) {
+                if (Helpers.endsWithAny(file.getName().replace(".xml.bak", ".xml"), Utils.BACKUP_PREFS)) {
+                    move(file, new File(previousPrefsDir, file.getName()), moved);
+                }
+            }
+
+            addAll(sharedPrefsDir, mSharedPrefsDir, added);
+
+            for (File dir : BackupFiles.list(filesDir)) {
+                File targetDir = new File(mFilesDir, dir.getName());
+                File previousFilesDir = new File(previousDir, FILES_SUBDIR + "/" + dir.getName());
+
+                BackupFiles.makeDir(targetDir);
+                BackupFiles.makeDir(previousFilesDir);
+
+                for (File file : BackupFiles.list(dir)) {
+                    File current = new File(targetDir, file.getName());
+
+                    if (current.exists()) {
+                        move(current, new File(previousFilesDir, file.getName()), moved);
+                    }
+                }
+
+                addAll(dir, targetDir, added);
+            }
+        } catch (IOException | RuntimeException e) {
+            if (undo(moved, added)) {
+                FileHelpers.delete(previousDir);
+            }
+
+            throw e;
+        }
+
+        FileHelpers.delete(previousDir);
+    }
+
+    private void addAll(File source, File target, List<File> added) throws IOException {
+        for (File file : BackupFiles.list(source)) {
+            File current = new File(target, file.getName());
+
+            if (!file.renameTo(current)) {
+                throw new IOException("Can't move " + file.getName());
+            }
+
+            added.add(current);
+        }
+    }
+
+    private void move(File source, File target, List<File[]> moved) throws IOException {
+        if (!source.renameTo(target)) {
+            throw new IOException("Can't move " + source.getName());
+        }
+
+        moved.add(new File[] {source, target});
+    }
+
+    private boolean undo(List<File[]> moved, List<File> added) {
+        boolean success = true;
+
+        for (File file : added) {
+            file.delete();
+        }
+
+        for (File[] pair : moved) {
+            success &= pair[1].renameTo(pair[0]);
+        }
+
+        return success;
     }
 
     private void verifyStoragePermissionsAndReturn() {
@@ -326,15 +509,34 @@ public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
     public void getBackupNames(OnBackupNames callback) {
         if (FileHelpers.isExternalStorageReadable()) {
             if (hasStoragePermissions(mContext)) {
-                if (hasAccessOnlyToAppFolders()) {
-                    unpackBackupZip();
-                }
-                callback.onBackupNames(getBackupNames());
+                loadBackupNames(callback);
             } else {
-                mPendingHandler = () -> callback.onBackupNames(getBackupNames());
+                mPendingHandler = () -> loadBackupNames(callback);
                 verifyStoragePermissionsAndReturn();
             }
         }
+    }
+
+    private void loadBackupNames(OnBackupNames callback) {
+        Handler handler = new Handler(mContext.getMainLooper());
+
+        new Thread(() -> {
+            synchronized (BackupFiles.LOCK) {
+                BackupFiles.putBackAll(mContext);
+            }
+
+            if (hasAccessOnlyToAppFolders()) {
+                unpackBackupZip();
+            }
+
+            synchronized (mBackupDirs) {
+                mBackupDirs.clear();
+            }
+
+            List<String> names = getBackupNames();
+
+            handler.post(() -> callback.onBackupNames(names));
+        }, "toob-backups").start();
     }
 
     private List<String> getBackupNames() {
@@ -356,9 +558,11 @@ public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
     }
 
     private List<File> getBackupDirs() {
-        initBackupDirs();
+        synchronized (mBackupDirs) {
+            initBackupDirs();
 
-        return mBackupDirs;
+            return new ArrayList<>(mBackupDirs);
+        }
     }
 
     private boolean hasStoragePermissions(Context context) {
@@ -378,7 +582,8 @@ public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
         File dataDir = new File(mediaDir, "data");
         if (dataDir.exists()) {
             File zipFile = new File(mediaDir,  "TOOBBackup.zip");
-            ZipHelper2.zipDirectory(dataDir, zipFile);
+            String packageName = mContext.getPackageName();
+            ZipHelper2.zipDirectory(new File(dataDir, packageName), zipFile, "data/" + packageName + "/");
         }
     }
 
@@ -395,9 +600,11 @@ public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
     private void unpackBackupZip() {
         File[] files = FileHelpers.getExternalMediaDirectory(mContext).listFiles();
         if (files != null) {
+            Arrays.sort(files, (first, second) -> Long.compare(first.lastModified(), second.lastModified()));
+
             for (File file : files) {
-                if (file.getName().endsWith(".zip")) {
-                    mHelper.unpackTempZip(file);
+                if (file.getName().endsWith(".zip") && mHelper.importZip(file)) {
+                    file.delete();
                 }
             }
         }

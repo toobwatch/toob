@@ -15,10 +15,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.leanback.widget.PlaybackSeekDataProvider
 import com.google.android.exoplayer2.Player
+import watch.toob.common.prefs.GeneralData
 import watch.toob.common.prefs.PlayerData
+import watch.toob.common.prefs.PlayerTweaksData
 import watch.toob.common.app.models.data.Video
 import watch.toob.common.app.models.playback.controllers.SponsorBlockController
 import watch.toob.common.app.models.playback.manager.PlayerConstants
@@ -29,14 +30,22 @@ import watch.toob.common.app.models.playback.ui.SeekBarSegment
 import watch.toob.common.app.models.playback.ui.UiOptionItem
 import watch.toob.common.app.models.playback.controllers.HQDialogController
 import watch.toob.common.app.presenters.AppDialogPresenter
+import watch.toob.common.misc.ChildMode
 import watch.toob.common.misc.DeviceKind
 import watch.toob.common.exoplayer.selector.AudioLanguageLearner
+import watch.toob.sharedutils.helpers.DateHelper
 import watch.toob.tv.R
+import watch.toob.tv.redesign.data.withViewsWord
 import watch.toob.tv.redesign.ui.AppTheme
 import watch.toob.tv.redesign.ui.ToobPlayerScreen
+import watch.toob.tv.redesign.ui.screenDensity
+import watch.toob.tv.redesign.youtube.OriginalTitles
 import watch.toob.tv.ui.playback.PlaybackFragment
 import java.util.Arrays
-import java.util.Calendar
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
     companion object {
@@ -54,6 +63,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         private const val RETURN_TO_CONTROLS_DELAY_MS = 400L
         private const val NO_DIALOG_RETURN_DELAY_MS = 2_500L
         private const val SEEK_STEP_MS = 10_000L
+        private const val ENDS_AT_TOLERANCE_MS = 1_500L
         private const val AUDIO_CONFIRM_MS = 120_000L
         const val END_CARD_MS = 10_000L
 
@@ -70,6 +80,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         }
 
         private val BLACK = 0xFF000000.toInt()
+        private val SINGLE_PRESS_KEYS = setOf(Key.Ok, Key.PlayPause, Key.Play, Key.Pause, Key.Next, Key.Prev, Key.Menu)
         private val SHORT_COUNT = Regex("""^([\d.,]+)\s*([KMBkmb])$""")
     }
 
@@ -94,10 +105,19 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
     private var lastThumbIndex = -1
     private var thumbRequest = 0
     private val claimedKeys = HashSet<Int>()
+    private var skipKey = 0
+    private var pressedCode = 0
+    private var relatedPressCode = 0
+    private var statsView: View? = null
+    private var currentRelatedKey: Int? = null
+    private var shownEndMs = 0L
+    private var shownSpeed = 0f
     private var cachedMode = PlayerConstants.PLAYBACK_MODE_ALL
     private var playbackMode: Int
         get() = fragment.context?.let { PlayerData.instance(it).playbackMode } ?: cachedMode
         set(value) { cachedMode = value }
+    private val scope = MainScope()
+    private var titleJob: Job? = null
     private var endCancelledFor: String? = null
     private var pendingAudio: Pair<String, String>? = null
     private var watchedMs = 0L
@@ -123,10 +143,12 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
     private val suggestionsRunnable = Runnable { refreshSuggestions() }
 
     private fun install(root: ViewGroup) {
+        OriginalTitles.attach(root.context)
         learner = AudioLanguageLearner.instance(root.context)
         playbackMode = PlayerData.instance(root.context).playbackMode
         root.findViewById<View>(R.id.playback_controls_dock)?.visibility = View.GONE
         root.findViewById<View>(R.id.playback_fragment_background)?.visibility = View.GONE
+        statsView = root.findViewById(R.id.debug_view_group)
 
         touch = DeviceKind.isTouch(root.context)
         if (touch) {
@@ -140,7 +162,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         view.isClickable = false
         view.setContent {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val density = Density(density = constraints.maxWidth / 960f, fontScale = 1f)
+                val density = screenDensity(constraints.maxWidth)
                 CompositionLocalProvider(LocalDensity provides density) {
                     AppTheme { ToobPlayerScreen(state) }
                 }
@@ -153,10 +175,12 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
 
     fun release() {
         released = true
+        scope.cancel()
         if (::learner.isInitialized && learner.listener === audioListener) learner.listener = null
         handler.removeCallbacksAndMessages(null)
         composeView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         composeView = null
+        statsView = null
         SponsorBlockController.setSkipListener(null)
     }
 
@@ -170,6 +194,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
 
     fun onResume() {
         activityPaused = false
+        loadOriginalTitle()
         if (returnToControls) {
             handler.removeCallbacks(returnRunnable)
             handler.postDelayed(returnRunnable, RETURN_TO_CONTROLS_DELAY_MS)
@@ -185,6 +210,8 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
 
     fun onNewVideo(video: Video?) {
         val id = video?.videoId
+        state.childMode = ChildMode.isEnabled(fragment.context)
+        state.metaIndex = maxOf(state.firstMeta, state.metaIndex)
         if (video != null && id != lastVideoId) {
             lastVideoId = id
             state.videoId = id
@@ -217,8 +244,10 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
             watchedMs = 0L
             watchConfirmed = false
             lastThumbIndex = -1
+            currentRelatedKey = null
         }
         refreshInfo()
+        loadOriginalTitle()
     }
 
     fun onTitle(title: String?) {
@@ -227,11 +256,26 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         if (state.startLoading) state.waiting = true
     }
 
+    private fun loadOriginalTitle() {
+        titleJob?.cancel()
+        val id = fragment.video?.let(OriginalTitles::idOf) ?: return
+        titleJob = scope.launch {
+            OriginalTitles.load(id) ?: return@launch
+            val v = fragment.video?.takeIf { !released && it.videoId == id } ?: return@launch
+            val shown = v.titleFull
+            if (OriginalTitles.apply(v) && state.title == shown) state.title = v.titleFull
+        }
+    }
+
     fun onChannelIcon(url: String?) {
         state.channelIconUrl = url
     }
 
-    fun togglePlay() = setPlaying(!fragment.playWhenReady, flash = false).also { keepAlive() }
+    fun togglePlay() {
+        if (fragment.toobRetryLoading()) return
+        setPlaying(!fragment.playWhenReady, flash = false)
+        keepAlive()
+    }
 
     fun pause() = setPlaying(false, flash = false)
 
@@ -280,7 +324,21 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         }
     }
 
-    fun step(forward: Boolean) = jump(if (forward) SEEK_STEP_MS else -SEEK_STEP_MS)
+    fun step(forward: Boolean) {
+        val stepMs = seekStepMs()
+        state.seekSeconds = (stepMs / 1_000L).toInt()
+        jump(if (forward) stepMs else -stepMs)
+    }
+
+    fun seekByTrigger(forward: Boolean) {
+        if (!released && !state.startLoading) step(forward)
+    }
+
+    private fun seekStepMs(): Long {
+        val ctx = fragment.context
+        if (touch || ctx == null) return SEEK_STEP_MS
+        return PlayerData.instance(ctx).seekIncrementMs.toLong().coerceAtLeast(1_000L)
+    }
 
     fun toggleControls() = if (state.visible) hide() else show(PlayerZone.Buttons)
 
@@ -299,6 +357,12 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
     fun stayHere() = cancelEndCard()
 
     fun openRelated(index: Int) = relatedAction(index)
+
+    fun menuRelated(index: Int) {
+        relatedVideo(index)?.let(fragment::toobSuggestionLongClicked)
+    }
+
+    fun relatedChannelId(index: Int): String? = relatedVideo(index)?.channelId
 
     fun openChapter(index: Int) = chapterAction(index)
 
@@ -341,14 +405,17 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
     }
 
     fun onNextVideo(video: Video?) {
-        val title = video?.title
+        val title = video?.getTitle()
         state.next = if (video == null || title.isNullOrBlank()) null else NextVideo(
             title,
             video.author?.takeIf { it.isNotBlank() } ?: video.secondTitle?.toString().orEmpty(),
             video.badge?.takeIf { it.isNotBlank() },
             video.cardImageUrl?.takeIf { it.isNotBlank() },
+            OriginalTitles.idOf(video),
         )
         if (state.next == null) state.endCard = false
+        val titleId = state.next?.titleId ?: return
+        scope.launch { OriginalTitles.load(titleId) }
     }
 
     fun onSuggestionsChanged() {
@@ -371,12 +438,21 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
 
     fun onFocusRelated(video: Video?) {
         if (video == null) return
-        val idx = state.related.indexOfFirst { it.key == System.identityHashCode(video) }
+        val key = System.identityHashCode(video)
+        currentRelatedKey = key
+        val idx = state.related.indexOfFirst { it.key == key }
         if (idx >= 0) state.relatedIndex = idx
     }
 
+    private fun currentRelatedIndex() = maxOf(0, state.related.indexOfFirst { it.key == currentRelatedKey })
+
+    private fun openRelatedRow() {
+        state.relatedIndex = currentRelatedIndex()
+        state.zone = PlayerZone.Related
+    }
+
     fun isOverlayShown() = state.visible
-    fun isControlsShown() = state.visible && state.zone != PlayerZone.Related
+    fun isControlsShown() = state.visible && !inRow()
     fun isSuggestionsShown() = state.visible && state.zone == PlayerZone.Related
 
     fun showOverlay(show: Boolean) {
@@ -389,7 +465,10 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
 
     fun showSuggestions(show: Boolean) {
         if (show) {
-            if (state.related.isNotEmpty()) show(PlayerZone.Related) else if (!state.visible) show(PlayerZone.Buttons)
+            if (state.related.isNotEmpty()) {
+                if (!isSuggestionsShown()) openRelatedRow()
+                show(PlayerZone.Related)
+            } else if (!state.visible) show(PlayerZone.Buttons)
         } else if (state.scrubMs < 0) {
             hide()
         }
@@ -475,16 +554,97 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
     fun onKey(event: KeyEvent): Boolean {
         if (released || activityPaused) return false
         val code = event.keyCode
-        if (event.action == KeyEvent.ACTION_UP) return claimedKeys.remove(code)
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (code == relatedPressCode) {
+                relatedPressCode = 0
+                if (!event.isCanceled && isSuggestionsShown()) relatedAction(state.relatedIndex)
+            }
+            return claimedKeys.remove(code)
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return false
 
-        val key = mapKey(code)
-        val handled = if (key != null) handleKey(key, event.repeatCount) else fragment.toobPresenterKey(code)
+        val repeat = event.repeatCount
+        if (repeat == 0) skipKey = 0 else if (code == skipKey) return true
+        if (code == relatedPressCode && repeat > 0) {
+            relatedPressCode = 0
+            if (isSuggestionsShown()) menuRelated(state.relatedIndex)
+            return true
+        }
+        relatedPressCode = 0
+        pressedCode = code
+        if (isLeftToKeyTranslator(code)) return false
+
+        val key = mapKey(remappedCode(code))
+        if (repeat > 0 && key != null && key in SINGLE_PRESS_KEYS) {
+            if (key == Key.Ok) claimedKeys.add(code)
+            return code in claimedKeys
+        }
+        val handled = when {
+            key == null -> fragment.toobPresenterKey(code)
+            repeat == 0 && skipByArrow(key, code) -> true
+            else -> handleKey(key, repeat)
+        }
         if (handled) claimedKeys.add(code)
         return handled
     }
 
+    private fun arrowsAreFree(): Boolean {
+        val ctx = fragment.context ?: return false
+        return !state.visible && !state.startLoading && !state.pauseOverlay && !state.endCard &&
+            !(state.pill != null && state.pillFocused && !state.pillLeaving) &&
+            fragment.isPlaying && !AppDialogPresenter.instance(ctx).isDialogShown
+    }
+
+    private fun isLeftToKeyTranslator(code: Int): Boolean {
+        val ctx = fragment.context ?: return false
+        val data = GeneralData.instance(ctx)
+        return when (code) {
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS ->
+                data.nextPreviousAction == GeneralData.ACTION_SPEED_UP_DOWN
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND ->
+                data.fastForwardRewindAction == GeneralData.ACTION_SPEED_UP_DOWN || data.fastForwardRewindAction == GeneralData.ACTION_SPEED_TOGGLE
+            KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_3 -> data.isRemapNumbersToSpeedEnabled
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN ->
+                (data.dpadUpDownAction == GeneralData.ACTION_SPEED_UP_DOWN || data.dpadUpDownAction == GeneralData.ACTION_VOLUME_UP_DOWN) && arrowsAreFree()
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> data.isRemapDpadLeftToVolumeEnabled && arrowsAreFree()
+            else -> false
+        }
+    }
+
+    private fun remappedCode(code: Int): Int {
+        val ctx = fragment.context ?: return code
+        val data = GeneralData.instance(ctx)
+        val seeks = data.nextPreviousAction == GeneralData.ACTION_FAST_FORWARD_REWIND
+        val skips = data.fastForwardRewindAction == GeneralData.ACTION_NEXT_PREVIOUS
+        val pages = data.pageUpDownAction == GeneralData.ACTION_NEXT_PREVIOUS
+        val channels = data.channelUpDownAction == GeneralData.ACTION_NEXT_PREVIOUS
+        return when {
+            code == KeyEvent.KEYCODE_MEDIA_NEXT && seeks -> KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+            code == KeyEvent.KEYCODE_MEDIA_PREVIOUS && seeks -> KeyEvent.KEYCODE_MEDIA_REWIND
+            code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && skips -> KeyEvent.KEYCODE_MEDIA_NEXT
+            code == KeyEvent.KEYCODE_MEDIA_REWIND && skips -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            code == KeyEvent.KEYCODE_PAGE_UP && pages || code == KeyEvent.KEYCODE_CHANNEL_UP && channels -> KeyEvent.KEYCODE_MEDIA_NEXT
+            code == KeyEvent.KEYCODE_PAGE_DOWN && pages || code == KeyEvent.KEYCODE_CHANNEL_DOWN && channels -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && data.isRemapPlayToOKEnabled && !fragment.isInPIPMode -> KeyEvent.KEYCODE_DPAD_CENTER
+            else -> code
+        }
+    }
+
+    private fun skipByArrow(key: Key, code: Int): Boolean {
+        val ctx = fragment.context ?: return false
+        val tweaks = PlayerTweaksData.instance(ctx)
+        val wanted = when (key) {
+            Key.Left, Key.Right -> tweaks.isQuickSkipVideosEnabled
+            Key.Up, Key.Down -> tweaks.isQuickSkipVideosAltEnabled || tweaks.isQuickSkipShortsAltEnabled || tweaks.isQuickSkipChaptersEnabled
+            else -> false
+        }
+        if (!wanted || !arrowsAreFree() || !fragment.toobPresenterKey(code)) return false
+        skipKey = code
+        return true
+    }
+
     private fun handleKey(key: Key, repeat: Int): Boolean {
+        if ((key == Key.Ok || key == Key.PlayPause || key == Key.Play) && fragment.toobRetryLoading()) return true
         if (state.startLoading) {
             if (key == Key.Back) return false
             if (key == Key.PlayPause || key == Key.Play || key == Key.Pause) return false
@@ -523,12 +683,12 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
     private fun handleGlobal(key: Key): Boolean {
         when (key) {
             Key.PlayPause -> { setPlaying(!fragment.playWhenReady, flash = !state.visible); if (state.visible) keepAlive(); return true }
-            Key.Play -> { setPlaying(true, flash = !state.visible); return true }
-            Key.Pause -> { setPlaying(false, flash = !state.visible); return true }
+            Key.Play -> { setPlaying(true, flash = !state.visible); if (state.visible) keepAlive(); return true }
+            Key.Pause -> { setPlaying(false, flash = !state.visible); if (state.visible) keepAlive(); return true }
             Key.Next -> { fragment.toobNext(); return true }
             Key.Prev -> { fragment.toobPrevious(); return true }
-            Key.Forward -> { jump(SEEK_STEP_MS); return true }
-            Key.Rewind -> { jump(-SEEK_STEP_MS); return true }
+            Key.Forward -> { step(true); if (state.visible) keepAlive(); return true }
+            Key.Rewind -> { step(false); if (state.visible) keepAlive(); return true }
             Key.Menu -> { if (state.visible) hide() else show(PlayerZone.Buttons); return true }
             else -> return false
         }
@@ -541,16 +701,38 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
                 state.buttonIndex = PlayerButtons.PLAY
                 show(PlayerZone.Bar)
             }
+            Key.Ok -> okWhileHidden()
             else -> { state.buttonIndex = PlayerButtons.PLAY; show(PlayerZone.Buttons) }
         }
         return true
+    }
+
+    private fun okWhileHidden() {
+        when (fragment.context?.let { PlayerData.instance(it).getOKButtonBehavior() }) {
+            PlayerData.OK_ONLY_PAUSE -> setPlaying(!fragment.playWhenReady, flash = true)
+            PlayerData.OK_TOGGLE_SPEED -> {
+                val before = fragment.speed
+                fragment.toobButton(R.id.action_video_speed, if (before != 1.0f) PlayerUI.BUTTON_ON else PlayerUI.BUTTON_OFF, false)
+                val now = fragment.speed
+                if (now != before) showToast(speedText(now))
+            }
+            PlayerData.OK_UI_AND_PAUSE -> {
+                setPlaying(!fragment.playWhenReady, flash = false)
+                state.buttonIndex = PlayerButtons.PLAY
+                show(PlayerZone.Buttons)
+            }
+            else -> {
+                state.buttonIndex = PlayerButtons.PLAY
+                show(PlayerZone.Buttons)
+            }
+        }
     }
 
     private fun keyVisible(key: Key, repeat: Int): Boolean {
         keepAlive()
         when (state.zone) {
             PlayerZone.Meta -> when (key) {
-                Key.Left -> state.metaIndex = maxOf(0, state.metaIndex - 1)
+                Key.Left -> state.metaIndex = maxOf(state.firstMeta, state.metaIndex - 1)
                 Key.Right -> state.metaIndex = minOf(if (state.hasComments) 3 else 2, state.metaIndex + 1)
                 Key.Down -> state.zone = PlayerZone.Bar
                 Key.Up, Key.Back -> hide()
@@ -570,7 +752,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
                 Key.Left -> state.buttonIndex = maxOf(0, state.buttonIndex - 1)
                 Key.Right -> state.buttonIndex = minOf(PlayerButtons.COUNT - 1, state.buttonIndex + 1)
                 Key.Up -> state.zone = PlayerZone.Bar
-                Key.Down -> if (state.chapters.isNotEmpty()) openChapters() else if (state.related.isNotEmpty()) { state.zone = PlayerZone.Related; state.relatedIndex = 0 }
+                Key.Down -> if (state.chapters.isNotEmpty()) openChapters() else if (state.related.isNotEmpty()) openRelatedRow()
                 Key.Back -> hide()
                 Key.Ok -> buttonAction(state.buttonIndex)
                 else -> Unit
@@ -579,7 +761,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
                 Key.Left -> state.chapterFocus = maxOf(0, state.chapterFocus - 1)
                 Key.Right -> state.chapterFocus = minOf(state.chapters.size - 1, state.chapterFocus + 1)
                 Key.Up, Key.Back -> state.zone = PlayerZone.Buttons
-                Key.Down -> if (state.related.isNotEmpty()) { state.zone = PlayerZone.Related; state.relatedIndex = 0 }
+                Key.Down -> if (state.related.isNotEmpty()) openRelatedRow()
                 Key.Ok -> chapterAction(state.chapterFocus)
                 else -> Unit
             }
@@ -591,10 +773,11 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
                 }
                 Key.Up -> if (state.chapters.isNotEmpty()) openChapters() else state.zone = PlayerZone.Buttons
                 Key.Back -> state.zone = PlayerZone.Buttons
-                Key.Ok -> relatedAction(state.relatedIndex)
+                Key.Ok -> relatedPressCode = pressedCode
                 else -> Unit
             }
         }
+        scheduleHide()
         return true
     }
 
@@ -620,9 +803,9 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
     private fun buttonAction(index: Int) {
         when (index) {
             PlayerButtons.PREV -> { fragment.toobPrevious(); hide() }
-            PlayerButtons.BACK10 -> { jump(-SEEK_STEP_MS) }
+            PlayerButtons.BACK10 -> step(false)
             PlayerButtons.PLAY -> setPlaying(!fragment.playWhenReady, flash = false)
-            PlayerButtons.FWD10 -> { jump(SEEK_STEP_MS) }
+            PlayerButtons.FWD10 -> step(true)
             PlayerButtons.NEXT -> { fragment.toobNext(); hide() }
             PlayerButtons.CC -> openDialog { fragment.toobButton(R.id.lb_control_closed_captioning, if (state.subtitlesOn) PlayerUI.BUTTON_ON else PlayerUI.BUTTON_OFF, true) }
             PlayerButtons.QUALITY -> openDialog { fragment.toobButton(R.id.lb_control_high_quality, PlayerUI.BUTTON_OFF, false) }
@@ -645,31 +828,35 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         val dialog = AppDialogPresenter.instance(ctx)
         val items = ArrayList<OptionItem>()
         fun add(title: String, id: Int, long: Boolean = false) {
+            if (ChildMode.isButtonBlocked(ctx, id)) return
             items.add(UiOptionItem.from(title) {
+                if (id == R.id.action_video_stats) returnToControls = false
                 dialog.closeDialog()
-                handler.postDelayed({ fragment.toobButton(id, PlayerUI.BUTTON_OFF, long) }, 150L)
+                handler.postDelayed({ fragment.toobButton(id, fragment.getButtonState(id), long) }, 150L)
             })
         }
+        fun addPage(title: String, id: Int, long: Boolean = false) {
+            if (ChildMode.isButtonBlocked(ctx, id)) return
+            items.add(UiOptionItem.from(title) { fragment.toobButton(id, fragment.getButtonState(id), long) })
+        }
         fun t(id: Int) = fragment.getString(id)
-        add(t(R.string.toob_more_queue), R.id.action_playback_queue)
-        add(t(R.string.toob_more_playlist_add), R.id.action_playlist_add)
-        add(t(R.string.toob_more_repeat), R.id.action_repeat, long = true)
-        items.add(UiOptionItem.from(fragment.getString(R.string.toob_audio_track_menu)) {
-            dialog.closeDialog()
-            handler.postDelayed({ showAudioTrackDialog() }, 150L)
-        })
-        add(t(R.string.toob_more_playback_settings), R.id.lb_control_high_quality, long = true)
-        add(t(R.string.toob_more_sponsorblock), R.id.action_content_block, long = true)
-        add(t(R.string.toob_more_info), R.id.action_info)
+        addPage(t(R.string.toob_more_queue), R.id.action_playback_queue)
+        addPage(t(R.string.toob_more_playlist_add), R.id.action_playlist_add)
+        addPage(t(R.string.toob_more_repeat), R.id.action_repeat, long = true)
+        items.add(UiOptionItem.from(t(R.string.toob_audio_track_menu)) { showAudioTrackDialog() })
+        addPage(t(R.string.toob_more_playback_settings), R.id.lb_control_high_quality, long = true)
+        addPage(t(R.string.toob_more_sponsorblock), R.id.action_content_block, long = true)
+        addPage(t(R.string.toob_more_info), R.id.action_info)
         add(t(R.string.toob_more_channel), R.id.action_channel)
         add(t(R.string.toob_more_screen_off), R.id.action_screen_dimming)
-        add(t(R.string.toob_more_zoom), R.id.action_video_zoom)
+        addPage(t(R.string.toob_more_zoom), R.id.action_video_zoom)
         add(t(R.string.toob_more_stats), R.id.action_video_stats)
-        add(t(R.string.toob_more_share), R.id.action_share)
+        addPage(t(R.string.toob_more_share), R.id.action_share)
         add(t(R.string.toob_more_search), R.id.action_search)
         add(t(R.string.toob_more_pip), R.id.action_pip)
         val title = t(R.string.toob_btn_more)
         dialog.appendStringsCategory(title, items)
+        dialog.setKicker("")
         dialog.showDialog(title)
     }
 
@@ -686,11 +873,12 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
                 handler.postDelayed({ selectAudioLabel(label) }, 150L)
             }, label == current))
         }
+        val title = fragment.getString(R.string.toob_audio_track_menu)
         if (items.isEmpty()) {
-            showToast(fragment.getString(R.string.toob_audio_track_single))
+            dialog.appendLongTextCategory(title, UiOptionItem.from(fragment.getString(R.string.toob_audio_track_single)))
+            dialog.showDialog(title)
             return
         }
-        val title = fragment.getString(R.string.toob_audio_track_menu)
         dialog.appendRadioCategory(title, items)
         dialog.showDialog(title)
     }
@@ -744,11 +932,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         val pos = fragment.positionMs
         val speed = fragment.speed.takeIf { it > 0f } ?: 1f
         val left = if (dur > 0 && pos >= 0) ((dur - pos) / speed).toLong() else Long.MAX_VALUE
-        val autoplays = when (playbackMode) {
-            PlayerConstants.PLAYBACK_MODE_ALL, PlayerConstants.PLAYBACK_MODE_SHUFFLE, PlayerConstants.PLAYBACK_MODE_LIST -> true
-            else -> false
-        }
-        val eligible = state.next != null && autoplays && dur > 30_000L && fragment.video?.isLive != true &&
+        val eligible = state.next != null && fragment.toobPlaysNext() && dur > 30_000L && fragment.video?.isLive != true &&
             endCancelledFor != lastVideoId && !activityPaused && !state.startLoading && ps != Player.STATE_ENDED
         if (state.endCard) {
             if (!eligible || left > END_CARD_MS + 1_500L) {
@@ -783,10 +967,14 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
     }
 
     private fun relatedAction(index: Int) {
-        val card = state.related.getOrNull(index) ?: return
-        val video = fragment.toobSuggestions().firstOrNull { System.identityHashCode(it) == card.key } ?: return
+        val video = relatedVideo(index) ?: return
         hide()
         fragment.toobSuggestionClicked(video)
+    }
+
+    private fun relatedVideo(index: Int): Video? {
+        val card = state.related.getOrNull(index) ?: return null
+        return fragment.toobSuggestions().firstOrNull { System.identityHashCode(it) == card.key }
     }
 
     private fun notifyScrollEnd() {
@@ -823,7 +1011,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
             updatePosition()
         }
         val scale = (dur / 754_000.0).coerceIn(1.0, 8.0)
-        val step = if (repeat == 0) SEEK_STEP_MS.toDouble() else minOf(4_000 + repeat * 300, 12_000) * scale
+        val step = if (repeat == 0) seekStepMs().toDouble() else minOf(4_000 + repeat * 300, 12_000) * scale
         state.scrubMs = (state.scrubMs + dir * step.toLong()).coerceIn(0L, dur)
         requestThumbnail(state.scrubMs)
     }
@@ -885,6 +1073,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
             updatePosition()
             fragment.toobControlsShown(true)
         }
+        updateStats()
         keepAlive()
     }
 
@@ -895,9 +1084,14 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         lastThumbIndex = -1
         state.visible = false
         state.zone = PlayerZone.Buttons
+        updateStats()
         handler.removeCallbacks(hideRunnable)
         pausedSince = SystemClock.uptimeMillis()
         if (wasVisible) fragment.toobControlsShown(false)
+    }
+
+    private fun updateStats() {
+        statsView?.alpha = if (state.visible || state.endCard || state.pauseOverlay) 0f else 1f
     }
 
     private fun keepAlive() {
@@ -907,7 +1101,14 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
 
     private fun scheduleHide() {
         handler.removeCallbacks(hideRunnable)
-        if (state.visible && !inRow() && state.scrubMs < 0) handler.postDelayed(hideRunnable, AUTO_HIDE_MS)
+        val delay = autoHideMs()
+        if (delay > 0L && state.visible && !inRow() && state.scrubMs < 0) handler.postDelayed(hideRunnable, delay)
+    }
+
+    private fun autoHideMs(): Long {
+        val ctx = fragment.context ?: return AUTO_HIDE_MS
+        val seconds = PlayerData.instance(ctx).uiHideTimeoutSec
+        return if (seconds == PlayerData.AUTO_HIDE_NEVER) 0L else maxOf(AUTO_HIDE_MS, seconds * 1_000L + 500L)
     }
 
     private fun tick() {
@@ -934,11 +1135,13 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         }
 
         if (touch || state.visible || state.pauseOverlay || state.pill != null) updatePosition()
+        updateStats()
 
         val paused = engine && !pwr && ps == Player.STATE_READY && !state.startLoading
+        if (state.paused != paused) state.paused = paused
         if (paused && !touch && !state.visible && !activityPaused && !state.endCard) {
             if (pausedSince == 0L) pausedSince = now
-            if (!state.pauseOverlay && now - pausedSince >= PAUSE_SCREEN_DELAY_MS) {
+            if (!state.pauseOverlay && statsView?.visibility != View.VISIBLE && now - pausedSince >= PAUSE_SCREEN_DELAY_MS) {
                 refreshInfo()
                 updatePosition()
                 state.pauseOverlay = true
@@ -983,6 +1186,13 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         val dur = fragment.durationMs
         state.durationMs = if (dur > 0) dur else 0L
         state.bufferedMs = fragment.toobBufferedPositionMs()
+        if (touch || !state.visible) return
+        refreshEndsAt()
+        val speed = fragment.speed
+        if (speed != shownSpeed) {
+            shownSpeed = speed
+            state.speedLabel = speedText(speed)
+        }
     }
 
     private fun showToast(text: String) {
@@ -997,6 +1207,7 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
 
     private fun refreshInfo() {
         val v = fragment.video ?: return
+        OriginalTitles.apply(v)
         val title = v.titleFull
         if (title != null && title.isNotBlank()) state.title = title
         val author = v.author.orEmpty()
@@ -1015,11 +1226,14 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         state.qualityLabel = qualityText()
         val badges = HQDialogController.videoBadges(runCatching { fragment.videoFormats }.getOrNull())
         if (badges != state.badges) state.badges = badges
-        state.endsAt = endsAtText()
+        state.seekSeconds = (seekStepMs() / 1_000L).toInt()
+        shownEndMs = 0L
+        refreshEndsAt()
     }
 
     private fun localCount(raw: String?): String {
         val text = raw?.trim().orEmpty()
+        if (text.none(Char::isDigit)) return ""
         val match = SHORT_COUNT.matchEntire(text) ?: return text
         val unit = when (match.groupValues[2].uppercase()) {
             "K" -> R.string.toob_unit_thousand
@@ -1034,27 +1248,37 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
         if (second.isBlank()) return ""
         val parts = second.split('•', '·').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
         if (parts.size > 1 && author.isNotEmpty() && (parts[0].equals(author, true) || author.contains(parts[0], true))) parts.removeAt(0)
-        return parts.joinToString("  •  ")
+        return withViewsWord(parts) { fragment.getString(R.string.toob_views, it) }.joinToString("  •  ")
+    }
+
+    private fun withViews(line: String): String {
+        val parts = line.split(Video.INFO_DELIM.toRegex()).filter { it.isNotBlank() }
+        if (parts.size < 2) return line
+        return (parts.take(1) + withViewsWord(parts.drop(1)) { fragment.getString(R.string.toob_views, it) }).joinToString(" • ")
     }
 
     private fun speedText(speed: Float): String {
-        val nf = java.text.NumberFormat.getNumberInstance(java.util.Locale(appLocale().language))
-            .apply { minimumFractionDigits = 1; maximumFractionDigits = 2 }
-        return nf.format((if (speed <= 0f) 1f else speed).toDouble()) + "×"
+        val context = fragment.context ?: return ""
+        return watch.toob.common.utils.AppDialogUtil.formatSpeed(context, if (speed <= 0f) 1f else speed)
     }
 
     private fun qualityText(): String =
         HQDialogController.qualityLabel(fragment.videoFormat) ?: fragment.getString(watch.toob.common.R.string.toob_quality_auto)
 
-    private fun endsAtText(): String {
+    private fun refreshEndsAt() {
         val dur = state.durationMs
-        if (dur <= 0L) return ""
+        val live = fragment.video?.isLive == true
+        if (fragment.context == null || live || dur <= 0L) {
+            shownEndMs = 0L
+            state.endsAt = if (live && fragment.context != null) fragment.getString(R.string.toob_live_badge) else ""
+            return
+        }
         val speed = fragment.speed.takeIf { it > 0f } ?: 1f
         val remaining = ((dur - fragment.positionMs.coerceAtLeast(0L)) / speed).toLong()
-        val c = Calendar.getInstance().apply { timeInMillis = System.currentTimeMillis() + remaining }
-        val ctx = fragment.context ?: return ""
-        val time = android.text.format.DateFormat.getTimeFormat(ctx).format(c.time)
-        return fragment.getString(R.string.toob_ends_at, time)
+        val end = System.currentTimeMillis() + remaining
+        if (Math.abs(end - shownEndMs) < ENDS_AT_TOLERANCE_MS) return
+        shownEndMs = end
+        state.endsAt = fragment.getString(R.string.toob_ends_at, DateHelper.toShortTime(end))
     }
 
     private fun refreshSuggestions() {
@@ -1066,16 +1290,18 @@ class ToobPlayerUi private constructor(private val fragment: PlaybackFragment) {
             if (v.isChapter) {
                 chapters += ChapterMark(v.startTimeMs, v.title.orEmpty(), v.cardImageUrl?.takeIf { it.isNotBlank() })
             } else {
-                val title = v.title ?: continue
-                val sub = (v.secondTitle?.toString()).orEmpty().ifBlank { v.author.orEmpty() }
-                cards += RelatedCard(System.identityHashCode(v), title, sub, v.badge?.takeIf { it.isNotBlank() }, v.cardImageUrl)
+                val title = v.getTitle() ?: continue
+                val line = v.secondTitle?.toString().orEmpty()
+                val sub = (if (v.videoId != null) withViews(line) else line).ifBlank { v.author.orEmpty() }
+                cards += RelatedCard(System.identityHashCode(v), title, sub, v.badge?.takeIf { it.isNotBlank() }, v.cardImageUrl, OriginalTitles.idOf(v))
             }
         }
         state.chapters = chapters.sortedBy { it.startMs }
         if (state.chapterFocus >= state.chapters.size) state.chapterFocus = maxOf(0, state.chapters.size - 1)
         if (state.chapters.isEmpty() && state.zone == PlayerZone.Chapters) state.zone = PlayerZone.Buttons
-        state.related = cards
+        state.related = cards.distinctBy { it.key }
+        if (state.zone != PlayerZone.Related) state.relatedIndex = currentRelatedIndex()
         if (touch) refreshInfo()
-        if (state.relatedIndex >= cards.size) state.relatedIndex = maxOf(0, cards.size - 1)
+        if (state.relatedIndex >= state.related.size) state.relatedIndex = maxOf(0, state.related.size - 1)
     }
 }

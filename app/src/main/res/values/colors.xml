@@ -2,28 +2,16 @@
 <resources>
     <color name="lb_control_button_color">#86EEEEEE</color>
 
-    <color name="default_background_gradient_start">#000000</color>
-    <color name="default_background_gradient_end">#DDDDDD</color>
     <color name="fastlane_background">#0096a6</color>
     <color name="fastlane_background_dark">#004B53</color>
-    <color name="default_light_grey">#343434</color>
-    <color name="search_opaque">#0096a6</color>
-    <color name="search_opaque_yellow">#ffaa3f</color>
 
     <color name="card_selected_background_white">#FFFFFF</color>
     <color name="card_selected_background_white_grey">#D3D3D3</color>
-    <color name="card_selected_background_yellow">#ffaa3f</color>
-    <color name="card_selected_background_grey">#343434</color>
-    <color name="card_selected_text_black">#000000</color>
     <color name="card_selected_text_grey">#343434</color>
-    <color name="card_default_background">#0096a6</color>
     <color name="card_default_background_dark">#004B53</color>
     <color name="card_default_text">#FFFFFF</color>
 
-    <color name="shelf_background">#282828</color>
     <color name="shelf_background_dark">#131313</color>
-    <color name="icon_background">#4A4F51</color>
-    <color name="icon_alt_background">#2A2F51</color>
     <color name="player_background">#FF000000</color>
 
     <color name="scheme_grey_background">#181818</color>
@@ -31,24 +19,15 @@
     <color name="scheme_grey_shelf_background_dark">#000000</color>
     <color name="scheme_grey_card_background_dark">#121212</color>
 
-    <color name="scheme_red_background">#131313</color>
     <color name="scheme_red_background_dark">@color/dark_red</color>
     <color name="scheme_red_shelf_background_dark">#131313</color>
     <color name="scheme_red_card_background_dark">#36474f</color>
 
     <color name="scheme_blue_background">#33B5E5</color>
-    <color name="scheme_blue_background_dark">#207EA1</color>
 
-    <color name="black_87pc">#77000000</color>
-    <color name="primary_dark">#00796B</color>
-    <color name="primary_light">#B2DFDB</color>
-    <color name="primary">#009688</color>
-    <color name="white_87pc">#DDFFFFFF</color>
 
     <color name="tooltip_background_dark_mod">#e6616161</color>
-    <color name="tooltip_background_light_mod">#e6FFFFFF</color>
     <color name="foreground_material_dark_mod">@android:color/white</color>
-    <color name="foreground_material_light_mod">@android:color/black</color>
 
     <color name="orb_color">@color/grey</color>
     <color name="orb_bright_color">@color/grey</color>

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -109,6 +110,9 @@ internal object PhoneIcons {
     val user = icon("M8.2 8.5a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0M4.5 20a7.5 7.5 0 0 1 15 0")
     val shield = icon("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4")
     val info = icon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 11v5M12 8h.01")
+    val globe = icon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3.4 9h17.2M3.4 15h17.2M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4 -3.7 9c-2.5 -2.6 -3.7 -5.6 -3.7 -9s1.2 -6.4 3.7 -9z")
+    val moon = icon("M20.5 14.2A8.6 8.6 0 1 1 9.8 3.5a7 7 0 0 0 10.7 10.7z")
+    val target = icon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M7.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0", "M10.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0")
     val clock = icon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 7v5l3 2")
 }
 
@@ -148,12 +152,13 @@ internal fun Glyph(icon: ImageVector, size: Dp = 24.dp, color: Color = Color.Whi
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-internal fun Modifier.press(scale: Float = .94f, onLong: (() -> Unit)? = null, onClick: () -> Unit): Modifier = composed {
+internal fun Modifier.press(scale: Float = .94f, onLong: (() -> Unit)? = null, checked: Boolean? = null, onClick: () -> Unit): Modifier = composed {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val s = animateFloatAsState(if (pressed) scale else 1f, spring(dampingRatio = .6f, stiffness = 520f), label = "press")
-    graphicsLayer { scaleX = s.value; scaleY = s.value }
-        .combinedClickable(source, null, role = Role.Button, onLongClick = onLong, onClick = onClick)
+    val scaled = graphicsLayer { scaleX = s.value; scaleY = s.value }
+    if (checked != null) scaled.toggleable(checked, source, null, role = Role.Switch) { onClick() }
+    else scaled.combinedClickable(source, null, role = Role.Button, onLongClick = onLong, onClick = onClick)
 }
 
 @Composable
@@ -202,8 +207,8 @@ internal fun Pill(label: String, icon: ImageVector? = null, on: Boolean = false,
 @Composable
 internal fun Thumb(card: VideoCard, modifier: Modifier = Modifier, radius: Dp = 16.dp, large: Boolean = false, shade: Boolean = false) {
     Box(modifier.clip(RoundedCornerShape(radius)).background(AppColors.SurfaceRaised)) {
-        RemoteImage(
-            if (large) card.backdropUrls + card.thumbnailUrl else listOf(card.thumbnailUrl), null, Modifier.fillMaxSize(),
+        CalmImage(
+            card.calmId, if (large) card.listImageUrls else listOf(card.thumbnailUrl), null, Modifier.fillMaxSize(),
             decodeWidth = if (large) 960 else 480, decodeHeight = if (large) 540 else 270, minWidth = if (large) 400 else 0,
         )
         if (shade) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .35f to Color.Transparent, 1f to Color(0xE6050505))))
@@ -238,7 +243,7 @@ internal fun VideoCard.subtitle() = listOfNotNull(channel.takeIf { it.isNotBlank
 internal fun RowCard(card: VideoCard, width: Dp, index: Int, actions: CardActions) {
     Column(Modifier.width(width).staggerIn(index.coerceAtMost(6) * 55, dy = 40f, durationMs = 600).press(.97f, onLong = { actions.menu(card) }) { actions.open(card) }) {
         Thumb(card, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-        Txt(card.title, 14.5f, Modifier.padding(top = 9.dp), weight = 700, lines = 2, line = 1.25f, spacing = -.01f)
+        Txt(shownTitle(card), 14.5f, Modifier.padding(top = 9.dp), weight = 700, lines = 2, line = 1.25f, spacing = -.01f)
         Txt(card.subtitle(), 12.5f, Modifier.padding(top = 3.dp), color = Faint)
     }
 }
@@ -248,7 +253,7 @@ internal fun TallCard(card: VideoCard, modifier: Modifier, actions: CardActions)
     Box(modifier.press(.97f, onLong = { actions.menu(card) }) { actions.open(card) }) {
         Thumb(card, Modifier.fillMaxWidth().aspectRatio(9f / 15f), radius = 18.dp, shade = true)
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            Txt(card.title, 14.5f, weight = 800, lines = 3, line = 1.2f, spacing = -.02f)
+            Txt(shownTitle(card), 14.5f, weight = 800, lines = 3, line = 1.2f, spacing = -.02f)
             if (!card.meta.isNullOrBlank()) Txt(card.meta, 11.5f, Modifier.padding(top = 4.dp), color = Color.White.copy(alpha = .75f), weight = 600)
         }
     }
@@ -261,7 +266,7 @@ internal fun FeedCard(card: VideoCard, index: Int, actions: CardActions) {
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Avatar(null, card.channel, 36.dp)
             Column(Modifier.weight(1f)) {
-                Txt(card.title, 16.5f, weight = 800, lines = 2, line = 1.22f, spacing = -.02f)
+                Txt(shownTitle(card), 16.5f, weight = 800, lines = 2, line = 1.22f, spacing = -.02f)
                 Txt(card.subtitle(), 13f, Modifier.padding(top = 4.dp), color = Faint)
             }
             Box(Modifier.press(.85f) { actions.menu(card) }.size(32.dp), contentAlignment = Alignment.Center) { Glyph(PhoneIcons.dots, 18.dp, Dim, label = tr("toob_btn_more")) }

@@ -86,6 +86,12 @@ public class YouTubeCommand implements Command {
                 command.mDeviceName = remoteParams2.getDeviceName();
                 command.mDeviceId = remoteParams2.getDeviceId();
                 break;
+            case CommandItem.TYPE_LOUNGE_STATUS:
+                RemoteParams status = info.getRemoteParams();
+                if (status != null && status.hasDevices()) {
+                    command.mType = status.hasRemoteDevice() ? Command.TYPE_REMOTE_PRESENT : Command.TYPE_REMOTE_ABSENT;
+                }
+                break;
             case CommandItem.TYPE_NOOP:
                 command.mType = Command.TYPE_IDLE;
                 break;

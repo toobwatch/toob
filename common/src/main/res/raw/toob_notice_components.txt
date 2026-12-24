@@ -20,12 +20,8 @@ Conscrypt
   Apache License 2.0, Copyright The Android Open Source Project
 JsonPath
   Apache License 2.0, Copyright Kalle Stenflo and contributors
-NetCipher
-  Apache License 2.0, Copyright The Guardian Project
-DiskLruCache, ProcessPhoenix
+ProcessPhoenix
   Apache License 2.0, Copyright Jake Wharton
-Android Speech (net.gotev)
-  Apache License 2.0, Copyright Aleksandar Gotev
 OkHttp Profiler
   Apache License 2.0, Copyright the respective authors
 ChatKit, Slidr

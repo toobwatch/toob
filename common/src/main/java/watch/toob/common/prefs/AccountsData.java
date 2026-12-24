@@ -73,6 +73,7 @@ public class AccountsData implements AccountChangeListener {
 
     public void setAccountPassword(String password) {
         mPasswords.put(getAccountName(), new PasswordItem(getAccountName(), password));
+        mIsPasswordAccepted = true;
 
         persistState();
     }

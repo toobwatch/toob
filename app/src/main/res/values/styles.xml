@@ -74,9 +74,6 @@
         <item tools:targetApi="19" name="android:windowTranslucentNavigation">true</item>
     </style>
     <style name="App.Theme.Leanback.Preferences" parent="App.Theme.Leanback.Preferences.Base" />
-    <style name="App.Theme.Leanback.Preferences.Opaque" parent="App.Theme.Leanback.Preferences.Base">
-        <item name="android:windowIsTranslucent">false</item>
-    </style>
 
     <style name="App.Theme.DarkGrey.Player" parent="App.Theme.Leanback.Player">
         <item name="playbackProgressPrimaryColor">@color/red</item>
@@ -202,6 +199,12 @@
     </style>
     <style name="App.Theme.Leanback.Blue.OLED.Player" parent="App.Theme.Leanback.Blue.Player">
         <item name="cardSelectedBackground">@color/card_selected_background_white_grey</item>
+    </style>
+    <style name="App.Theme.Link" parent="App.Theme.Leanback.Browse">
+        <item name="android:windowFullscreen">false</item>
+    </style>
+    <style name="App.Theme.Phone" parent="App.Theme.Leanback.Player">
+        <item name="android:windowFullscreen">false</item>
     </style>
     <style name="App.Theme.Start" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@android:color/black</item>

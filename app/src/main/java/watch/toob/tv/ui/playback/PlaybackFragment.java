@@ -1,5 +1,6 @@
 package watch.toob.tv.ui.playback;
 
+import android.graphics.Bitmap;
 import android.media.session.PlaybackState;
 import android.os.Build.VERSION;
 import android.os.Bundle;
@@ -51,6 +52,8 @@ import watch.toob.sharedutils.helpers.Helpers;
 import watch.toob.sharedutils.mylogger.Log;
 import watch.toob.common.app.models.data.Video;
 import watch.toob.common.app.models.data.VideoGroup;
+import watch.toob.common.app.models.playback.controllers.ErrorFixerController;
+import watch.toob.common.app.models.playback.controllers.VideoLoaderController;
 import watch.toob.common.app.models.playback.manager.PlayerUI;
 import watch.toob.common.app.models.playback.ui.ChatReceiver;
 import watch.toob.common.app.models.playback.ui.SeekBarSegment;
@@ -74,6 +77,7 @@ import watch.toob.tv.presenter.CustomListRowPresenter;
 import watch.toob.tv.presenter.ShortsCardPresenter;
 import watch.toob.tv.presenter.VideoCardPresenter;
 import watch.toob.tv.presenter.base.OnItemLongPressedListener;
+import watch.toob.tv.redesign.phone.PhoneSession;
 import watch.toob.tv.ui.browse.video.GridFragmentHelper;
 import watch.toob.tv.ui.common.LeanbackActivity;
 import watch.toob.tv.ui.common.UriBackgroundManager;
@@ -120,6 +124,9 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     private boolean mIsEngineBlocked;
     private MediaSessionCompat mMediaSession;
     private MediaSessionConnector mMediaSessionConnector;
+    private Runnable mSessionListener;
+    private String mSessionArtId;
+    private Bitmap mSessionArt;
     private DoubleTapPlayerAdapter mDoubleTapPlayerAdapter;
     private YouTubeOverlay mYouTubeOverlay;
     private Boolean mIsControlsShownPreviously;
@@ -210,6 +217,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         super.onStart();
 
         hideControlsOverlay(true);
+
+        if (mPlayer != null) {
+            renewVideoSurface();
+        }
 
         if (Util.SDK_INT > 23) {
             initializePlayer();
@@ -333,12 +344,22 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     }
 
     public void rewind() {
+        if (mToobUi != null) {
+            mToobUi.seekByTrigger(false);
+            return;
+        }
+
         if (mPlayerGlue != null) {
             mPlayerGlue.rewind();
         }
     }
 
     public void fastForward() {
+        if (mToobUi != null) {
+            mToobUi.seekByTrigger(true);
+            return;
+        }
+
         if (mPlayerGlue != null) {
             mPlayerGlue.fastForward();
         }
@@ -437,6 +458,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mMediaSession.setActive(false);
             mMediaSession.release();
             mMediaSession = null;
+            onSessionChanged();
         }
         if (mPlayerGlue != null) {
             ((PlaybackTransportRowPresenter) mPlayerGlue.getPlaybackRowPresenter()).setOnActionLongClickedListener(null);
@@ -640,6 +662,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, getVideo().getCardImageUrl());
             metadataBuilder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, getDurationMs());
 
+            if (mSessionArt != null && Helpers.equals(mSessionArtId, getVideo().videoId)) {
+                metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, mSessionArt);
+            }
+
             return metadataBuilder.build();
         });
 
@@ -669,7 +695,44 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
                 return super.dispatchSetPlayWhenReady(player, playWhenReady);
             }
+
+            @Override
+            public boolean dispatchStop(Player player, boolean reset) {
+                return PhoneSession.stop() || super.dispatchStop(player, reset);
+            }
         });
+
+        if (DeviceKind.isTouch(getContext())) {
+            PhoneSession.prepare(getContext(), mMediaSession, mMediaSessionConnector);
+        }
+
+        onSessionChanged();
+    }
+
+    private void onSessionChanged() {
+        if (mSessionListener != null) {
+            mSessionListener.run();
+        }
+    }
+
+    public MediaSessionCompat toobSession() {
+        return mMediaSession;
+    }
+
+    public void toobSessionListener(Runnable listener) {
+        mSessionListener = listener;
+    }
+
+    public void toobSessionArt(String videoId, Bitmap art) {
+        mSessionArtId = videoId;
+        mSessionArt = art;
+        toobRefreshSession();
+    }
+
+    public void toobRefreshSession() {
+        if (mMediaSessionConnector != null) {
+            mMediaSessionConnector.invalidateMediaSessionMetadata();
+        }
     }
 
     private void initializePlayerRows() {
@@ -1644,6 +1707,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         mPlaybackPresenter.onSuggestionItemClicked(video);
     }
 
+    public void toobSuggestionLongClicked(Video video) {
+        mPlaybackPresenter.onSuggestionItemLongClicked(video);
+    }
+
     public void toobScrollEnd(Video video) {
         mPlaybackPresenter.onScrollEnd(video);
     }
@@ -1658,6 +1725,16 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
     public boolean toobPresenterKey(int keyCode) {
         return mPlaybackPresenter.onKeyDown(keyCode);
+    }
+
+    public boolean toobRetryLoading() {
+        ErrorFixerController controller = mPlaybackPresenter.getController(ErrorFixerController.class);
+        return controller != null && controller.retryStoppedLoading();
+    }
+
+    public boolean toobPlaysNext() {
+        VideoLoaderController controller = mPlaybackPresenter.getController(VideoLoaderController.class);
+        return controller != null && controller.isNextVideoExpected();
     }
 
     public PlaybackSeekDataProvider toobSeekProvider() {

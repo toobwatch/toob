@@ -8,20 +8,26 @@ import watch.toob.common.app.models.data.Video
 import watch.toob.common.app.models.data.VideoGroup
 import watch.toob.tv.redesign.data.FeedRow
 import watch.toob.tv.redesign.data.VideoCard
+import watch.toob.tv.redesign.data.withViewsWord
+import watch.toob.tv.redesign.youtube.OriginalTitles
 import java.util.concurrent.TimeUnit
 
 internal class GroupRow(val id: Int, val videos: List<Video>, val row: FeedRow)
 
-internal class ChannelUiState {
+internal class ChannelUiState(private val viewsWord: (String) -> String) {
     val rows = mutableStateListOf<GroupRow>()
     var loading by mutableStateOf(true)
 
     var settled by mutableStateOf(false)
 
+    var failed by mutableStateOf(false)
+
     var name by mutableStateOf("")
+    var playlist by mutableStateOf(false)
     var subscribers by mutableStateOf<String?>(null)
     var avatarUrl by mutableStateOf<String?>(null)
     var subscribed by mutableStateOf(false)
+    var blocked by mutableStateOf(false)
     var bannerUrl by mutableStateOf<String?>(null)
     var handle by mutableStateOf<String?>(null)
     var videoCount by mutableStateOf<String?>(null)
@@ -40,10 +46,14 @@ internal class ChannelUiState {
         byKey.clear()
         loading = true
         settled = false
+        failed = false
+        searchOpen = false
+        searchQuery = null
     }
 
-    fun showProgress(show: Boolean) {
+    fun showProgress(show: Boolean, loadFailed: Boolean = false) {
         loading = show
+        failed = !show && loadFailed
         if (!show) settled = true
     }
 
@@ -60,7 +70,10 @@ internal class ChannelUiState {
                 }
                 return
             }
-            VideoGroup.ACTION_SYNC -> return
+            VideoGroup.ACTION_SYNC -> {
+                sync(group.videos)
+                return
+            }
         }
 
         val incoming = group.videos.filter { it.getTitle() != null || it.videoId != null || it.channelId != null || it.playlistId != null }
@@ -80,6 +93,22 @@ internal class ChannelUiState {
         }
     }
 
+    private fun sync(changed: List<Video>) {
+        for (index in rows.indices) {
+            val row = rows[index]
+            var touched = false
+            val cards = row.videos.mapIndexed { i, video ->
+                val update = changed.firstOrNull { it == video }
+                if (update == null) row.row.items[i] else {
+                    touched = true
+                    if (update !== video) video.sync(update)
+                    toCard(video, viewsWord)
+                }
+            }
+            if (touched) rows[index] = GroupRow(row.id, row.videos, row.row.copy(items = cards))
+        }
+    }
+
     fun removeGroup(id: Int) = removeRow(id)
 
     private fun removeRow(id: Int) {
@@ -88,20 +117,21 @@ internal class ChannelUiState {
     }
 
     private fun build(id: Int, title: String?, videos: List<Video>): GroupRow {
-        val cards = videos.map { v -> toCard(v).also { byKey[it.key] = v } }
+        val cards = videos.map { v -> toCard(v, viewsWord).also { byKey[it.key] = v } }
         return GroupRow(id, videos, FeedRow(key = "group-$id", title = title.orEmpty(), items = cards))
     }
 }
 
 private val META_PARTS = Regex("""\s*[•·|]\s*|[\s ]{2,}""")
 
-internal fun toCard(v: Video): VideoCard {
+internal fun toCard(v: Video, viewsWord: (String) -> String): VideoCard {
     val id = v.videoId ?: v.playlistId ?: v.channelId.orEmpty()
     val author = runCatching { v.getAuthor() }.getOrNull()?.takeIf { it.isNotBlank() && !it.startsWith("@") }?.split(META_PARTS)?.first()?.trim().orEmpty()
     val meta = v.secondTitle?.toString()
         ?.split(META_PARTS)
         ?.map { it.trim() }
         ?.filter { it.isNotEmpty() && !it.equals(author, ignoreCase = true) && !it.startsWith("@") }
+        ?.let { if (v.videoId != null) withViewsWord(it, viewsWord) else it }
         ?.joinToString(" · ")
         ?.ifBlank { null }
     val thumb = v.getCardImageUrl()
@@ -116,6 +146,7 @@ internal fun toCard(v: Video): VideoCard {
         duration = formatDuration(runCatching { v.getDurationMs() }.getOrDefault(0L)),
         progress = if (v.percentWatched > 0f) (v.percentWatched / 100f).coerceIn(0f, 1f) else 0f,
         isLive = v.isLive,
+        browseId = if (OriginalTitles.idOf(v) == null) id else null,
     )
 }
 

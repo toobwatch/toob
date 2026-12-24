@@ -28,12 +28,13 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 fun HomeScreen(services: AppServices) {
     val account = services.account
     val memory = LocalContext.current.getSharedPreferences("toob_ui", android.content.Context.MODE_PRIVATE)
-    var showSignIn by remember { mutableStateOf(!account.isSignedIn() && !memory.getBoolean("signin_skipped", false)) }
+    var showSignIn by remember { mutableStateOf(!account.isSignedIn() && !services.childMode() && !memory.getBoolean("signin_skipped", false)) }
     var reload by remember { mutableIntStateOf(0) }
     val nav = remember { NavState() }
     val signedIn = remember(reload, showSignIn) { account.isSignedIn() }
     var childMode by remember { mutableStateOf(services.childMode()) }
     var largeHome by remember { mutableStateOf(services.largeHome()) }
+    var hideShorts by remember { mutableStateOf(services.hideShorts()) }
     var knownAccount by remember { mutableStateOf(account.isSignedIn() to account.accountKey()) }
     val focused = LocalWindowInfo.current.isWindowFocused
     val intro = LocalIntro.current
@@ -46,8 +47,10 @@ fun HomeScreen(services: AppServices) {
     LaunchedEffect(focused) {
         if (!focused) return@LaunchedEffect
         childMode = services.childMode()
+        if (childMode) showSignIn = false
         largeHome = services.largeHome()
         narrowMargins = largeHome
+        hideShorts = services.hideShorts()
         val now = account.isSignedIn() to account.accountKey()
         if (now == knownAccount) return@LaunchedEffect
         knownAccount = now
@@ -68,11 +71,15 @@ fun HomeScreen(services: AppServices) {
             if (signIn) {
                 SignInScreen(
                     account = account,
-                    onSuccess = { reload++; showSignIn = false },
+                    onSuccess = {
+                        knownAccount = account.isSignedIn() to account.accountKey()
+                        reload++
+                        showSignIn = false
+                    },
                     onSkip = { memory.edit().putBoolean("signin_skipped", true).apply(); showSignIn = false },
                 )
             } else {
-                CinemaApp(services, nav, reload, signedIn, childMode, largeHome, onSignIn = { showSignIn = true })
+                CinemaApp(services, nav, reload, signedIn, childMode, largeHome, hideShorts, onSignIn = if (childMode) null else ({ showSignIn = true }))
             }
         }
     }

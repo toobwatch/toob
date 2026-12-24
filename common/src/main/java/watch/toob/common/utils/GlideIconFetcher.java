@@ -24,8 +24,17 @@ public class GlideIconFetcher {
         List<Drawable> result = new ArrayList<>(iconUrls.size());
         AtomicInteger counter = new AtomicInteger(0);
 
-        for (int i = 0; i < iconUrls.size(); i++) {
+        for (String iconUrl : iconUrls) {
             result.add(null);
+
+            if (iconUrl == null) {
+                counter.incrementAndGet();
+            }
+        }
+
+        if (counter.get() == iconUrls.size()) {
+            onFetch.onDone(result);
+            return;
         }
 
         for (int i = 0; i < iconUrls.size(); i++) {
@@ -33,8 +42,6 @@ public class GlideIconFetcher {
             String url = iconUrls.get(i);
 
             if (url == null) {
-                result.set(index, null);
-                counter.incrementAndGet();
                 continue;
             }
 

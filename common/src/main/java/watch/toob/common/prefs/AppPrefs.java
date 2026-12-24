@@ -21,12 +21,25 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
     private static final String STATE_UPDATER_DATA = "state_updater_data";
     private static final String CHANNEL_GROUP_DATA = "channel_group_data";
     private static final String SIDEBAR_DATA = "sidebar_data";
-    private static final String VIEW_MANAGER_DATA = "view_manager_data";
     private static final String WEB_PROXY_URI = "web_proxy_uri";
     private static final String WEB_PROXY_ENABLED = "web_proxy_enabled";
     private static final String LAST_PROFILE_NAME = "last_profile_name";
+    private final SecretPrefs mSecretPrefs;
     private String mBootResolution;
     private final WeakHashSet<ProfileChangeListener> mListeners = new WeakHashSet<>();
+
+    private static class SecretPrefs extends SharedPreferencesBase {
+        private static final String PREFS_DIR = "secret_prefs";
+
+        private SecretPrefs(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected String getPrefsDir() {
+            return PREFS_DIR;
+        }
+    }
 
     public interface ProfileChangeListener {
         void onProfileChanged();
@@ -34,6 +47,8 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
 
     private AppPrefs(Context context) {
         super(context);
+
+        mSecretPrefs = new SecretPrefs(context);
 
         initProfiles();
     }
@@ -78,11 +93,11 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
     }
 
     public String getStateUpdaterData() {
-        return getData(getProfileKey(STATE_UPDATER_DATA, true));
+        return getOwnData(STATE_UPDATER_DATA);
     }
 
     public void setStateUpdaterData(String data) {
-        setData(getProfileKey(STATE_UPDATER_DATA, true), data);
+        setData(getOwnKey(STATE_UPDATER_DATA), data);
     }
 
     public String getChannelGroupData() {
@@ -94,11 +109,11 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
     }
 
     public String getSidebarData() {
-        return getData(getProfileKey(SIDEBAR_DATA,  true));
+        return getOwnData(SIDEBAR_DATA);
     }
 
     public void setSidebarData(String data) {
-        setData(getProfileKey(SIDEBAR_DATA,  true), data);
+        setData(getOwnKey(SIDEBAR_DATA), data);
     }
 
     public String getProfileData(String key) {
@@ -108,6 +123,14 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
 
     public void setProfileData(String key, String data) {
         setData(getProfileKey(key, isMultiProfilesEnabled()), data);
+    }
+
+    public String getProfileSecret(String key) {
+        return mSecretPrefs.getData(getProfileKey(key, isMultiProfilesEnabled()));
+    }
+
+    public void setProfileSecret(String key, String data) {
+        mSecretPrefs.setData(getProfileKey(key, isMultiProfilesEnabled()), data);
     }
 
     public String getWebProxyUri() {
@@ -169,6 +192,23 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
         return key;
     }
     
+    private String getOwnKey(String key) {
+        String profileName = getProfileName();
+
+        return (TextUtils.isEmpty(profileName) ? ANONYMOUS_PROFILE_NAME : profileName) + "_" + key;
+    }
+
+    private String getOwnData(String key) {
+        String data = getData(getOwnKey(key));
+        String profileName = getProfileName();
+
+        if (data == null && (TextUtils.isEmpty(profileName) || ANONYMOUS_PROFILE_NAME.equals(profileName))) {
+            return getData(key);
+        }
+
+        return data;
+    }
+
     @Override
     protected String getPrefsDir() {
         return PREFS_DIR;

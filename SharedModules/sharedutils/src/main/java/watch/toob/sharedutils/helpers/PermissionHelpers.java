@@ -29,9 +29,6 @@ public class PermissionHelpers {
     };
 
     public static final int REQUEST_OVERLAY = 114;
-    private static String[] PERMISSIONS_OVERLAY = {
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION
-    };
 
     public static void verifyStoragePermissions(Context context) {
         if (Build.VERSION.SDK_INT >= 30) {

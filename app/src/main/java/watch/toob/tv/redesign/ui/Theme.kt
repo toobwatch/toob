@@ -27,7 +27,6 @@ object AppColors {
     val TextPrimary = Color(0xFFFFFFFF)
     val TextSecondary = Color(0xFFAAAAAA)
     val TextTertiary = Color(0xFF8A8A8A)
-    val Badge = Color(0xB3000000)
 }
 
 @OptIn(ExperimentalTextApi::class)

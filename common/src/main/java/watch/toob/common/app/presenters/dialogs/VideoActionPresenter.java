@@ -3,6 +3,7 @@ package watch.toob.common.app.presenters.dialogs;
 import android.content.Context;
 
 import watch.toob.sharedutils.helpers.MessageHelpers;
+import watch.toob.common.R;
 import watch.toob.common.app.models.data.Video;
 import watch.toob.common.app.presenters.ChannelUploadsPresenter;
 import watch.toob.common.app.presenters.PlaybackPresenter;
@@ -40,9 +41,9 @@ public class VideoActionPresenter extends BasePresenter<Void> {
         } else if (item.isChapter) {
             PlaybackPresenter.instance(getContext()).setPosition(item.startTimeMs);
         } else if (item.searchQuery != null ) {
-            SearchPresenter.instance(getContext()).onSearch(item.searchQuery);
+            SearchPresenter.instance(getContext()).startSearch(item.searchQuery);
         } else {
-            MessageHelpers.showMessage(getContext(), "Video item doesn't contain needed data!");
+            MessageHelpers.showMessage(getContext(), R.string.toob_cant_open);
         }
     }
 

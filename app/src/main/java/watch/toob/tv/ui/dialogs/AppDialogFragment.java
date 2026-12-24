@@ -231,6 +231,10 @@ public class AppDialogFragment extends LeanbackSettingsFragment implements AppDi
     }
 
     @Override
+    public void refresh() {
+    }
+
+    @Override
     public void clearBackstack() {
         Helpers.setField(this, "mChildFragmentManager", null);
     }

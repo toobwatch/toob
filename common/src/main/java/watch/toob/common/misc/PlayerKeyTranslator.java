@@ -9,6 +9,7 @@ import watch.toob.common.app.presenters.PlaybackPresenter;
 import watch.toob.common.prefs.GeneralData;
 import watch.toob.common.prefs.PlayerData;
 import watch.toob.common.prefs.PlayerTweaksData;
+import watch.toob.common.utils.AppDialogUtil;
 import watch.toob.common.utils.Utils;
 
 import java.util.Arrays;
@@ -87,7 +88,9 @@ public class PlayerKeyTranslator extends GlobalKeyTranslator {
             globalKeyMapping.remove(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         }
 
-        globalKeyMapping.put(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_0);
+        if (!DeviceKind.isTouch(mContext)) {
+            globalKeyMapping.put(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_0);
+        }
 
     }
 
@@ -97,7 +100,13 @@ public class PlayerKeyTranslator extends GlobalKeyTranslator {
 
         Map<Integer, Runnable> actionMapping = getActionMapping();
 
-        if (mGeneralData.isRemapSToSpeedToggleEnabled()) {
+        boolean isPhone = DeviceKind.isTouch(mContext);
+
+        if (isPhone) {
+            actionMapping.remove(KeyEvent.KEYCODE_AT);
+        }
+
+        if (mGeneralData.isRemapSToSpeedToggleEnabled() && !isPhone) {
             actionMapping.put(KeyEvent.KEYCODE_S, speedToggleAction);
         }
 
@@ -147,7 +156,7 @@ public class PlayerKeyTranslator extends GlobalKeyTranslator {
             actionMapping.put(KeyEvent.KEYCODE_DPAD_DOWN, volumeDownAction);
         }
 
-        if (mGeneralData.isRemapNumbersToSpeedEnabled()) {
+        if (mGeneralData.isRemapNumbersToSpeedEnabled() && !isPhone) {
             actionMapping.put(KeyEvent.KEYCODE_3, speedUpAction);
             actionMapping.put(KeyEvent.KEYCODE_1, speedDownAction);
         }
@@ -179,7 +188,7 @@ public class PlayerKeyTranslator extends GlobalKeyTranslator {
 
             PlayerData.instance(mContext).setSpeed(speed);
             playbackPresenter.getView().setSpeed(speed);
-            MessageHelpers.showMessage(mContext, String.format("%sx", speed));
+            MessageHelpers.showMessage(mContext, AppDialogUtil.formatSpeed(mContext, speed));
         }
     }
 

@@ -113,10 +113,10 @@ private fun LazyListScope.relatedItems(player: Player, state: PlayerUiState) {
     itemsIndexed(state.related, key = { i, c -> "${c.key}-$i" }) { i, card ->
         NearEnd(i, state.related.size) { player.nearRelatedEnd() }
         ListCard(
-            card.title, card.subtitle,
+            rememberBranding(card.calmId)?.title ?: card.title, card.subtitle,
             { modifier ->
                 Box(modifier.clip(RoundedCornerShape(13.dp)).background(AppColors.SurfaceRaised)) {
-                    RemoteImage(listOf(card.imageUrl), null, Modifier.fillMaxSize())
+                    CalmImage(card.calmId, listOf(card.imageUrl), null, Modifier.fillMaxSize())
                     card.badge?.let {
                         Box(Modifier.align(Alignment.BottomEnd).padding(7.dp).background(Color(0xCC050505), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                             Txt(it, 11.5f, weight = 700, tabular = true)
@@ -141,7 +141,7 @@ private fun VideoInfo(player: Player, side: Dp, onShare: () -> Unit) {
     if (state.channel.isBlank()) return
     Column(Modifier.staggerIn(80, dy = 40f)) {
         val described = usefulDescription(state.description)
-        var showDescription by remember(state.title) { mutableStateOf(false) }
+        var showDescription by remember(state.plainTitle) { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth().press(.985f) { if (described) showDescription = !showDescription }) {
             Txt(state.title, 19f, weight = 700, lines = if (showDescription) 8 else 3, line = 1.32f, spacing = -.02f)
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -175,7 +175,7 @@ private fun VideoInfo(player: Player, side: Dp, onShare: () -> Unit) {
             item { Pill(tr("toob_watch_later"), PhoneIcons.clock, height = 38.dp, fill = Color(0xFF232323)) { player.watchLater() } }
             item { Pill(tr("toob_btn_more"), PhoneIcons.dots, height = 38.dp, fill = Color(0xFF232323)) { player.press(PlayerButtons.MORE) } }
         }
-        Column(
+        if (LocalFeatures.current.comments) Column(
             Modifier.padding(top = 14.dp).fillMaxWidth().press(.98f) { player.openComments() }.background(Color(0xFF161616), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,12 +199,12 @@ private fun RatePill(likes: String, liked: Boolean, disliked: Boolean, onLike: (
         Row(Modifier.press(.94f, onClick = onLike).fillMaxHeight().padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             val s = remember { Animatable(1f) }
             LaunchedEffect(liked) { if (liked) { s.snapTo(.3f); s.animateTo(1f, spring(.45f, 420f)) } }
-            Glyph(PhoneIcons.like, 19.dp, if (liked) Color.White else Color.White.copy(alpha = .92f), Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value; rotationZ = (1f - s.value) * -20f })
+            Glyph(PhoneIcons.like, 19.dp, if (liked) Color.White else Color.White.copy(alpha = .92f), Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value; rotationZ = (1f - s.value) * -20f }, label = tr("toob_like"))
             if (likes.isNotBlank()) Txt(compact(likes), 14f, weight = if (liked) 800 else 600, tabular = true)
         }
         Box(Modifier.size(1.dp, 22.dp).background(Color.White.copy(alpha = .14f)))
         Box(Modifier.press(.94f, onClick = onDislike).fillMaxHeight().padding(start = 12.dp, end = 14.dp), contentAlignment = Alignment.Center) {
-            Glyph(PhoneIcons.dislike, 19.dp, if (disliked) Color.White else Color.White.copy(alpha = .92f))
+            Glyph(PhoneIcons.dislike, 19.dp, if (disliked) Color.White else Color.White.copy(alpha = .92f), label = tr("toob_dislike"))
         }
     }
 }
